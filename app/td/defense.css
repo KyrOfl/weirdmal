@@ -1,0 +1,705 @@
+.td {
+  --white: #f7f8ff;
+  --accent: #70ebff;
+  --panel: #11152b;
+  --muted: #afb9d6;
+  --line: #394364;
+  --arcade: "Jersey 10", monospace;
+  color: var(--white);
+  min-height: 100svh;
+  font:
+    500 16px/1.35 "Space Grotesk",
+    sans-serif;
+  background: #03041a url("/defense/space.webp") center / 100% 100% fixed no-repeat;
+  color-scheme: dark;
+}
+.td :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.td button {
+  position: relative;
+  cursor: pointer;
+  background: #101630ed;
+  color: inherit;
+  border: 1px solid var(--line);
+  padding: 0 16px;
+  min-height: 42px;
+  border-radius: 6px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.15s;
+}
+.td button:enabled:hover,
+.td button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #202948;
+}
+.td button:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+.td :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.td button:active:enabled {
+  transform: translateY(2px);
+}
+.td .row,
+.td header,
+.td .brand,
+.td .record,
+.td .hud {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.td .square {
+  width: 42px;
+  padding: 0;
+}
+.td .menu {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  position: relative;
+  padding: 80px 24px;
+}
+.td header {
+  position: absolute;
+  inset: 0 0 auto;
+  justify-content: space-between;
+  padding: clamp(18px, 3.8vh, 40px) 4%;
+  font-size: 15px;
+}
+.td .brand {
+  font: 30px var(--arcade);
+  text-transform: uppercase;
+  letter-spacing: 1.6px;
+}
+.td .menuContent {
+  width: min(100%, 1000px, 119svh);
+  text-align: center;
+}
+.td .title {
+  display: inline-block;
+}
+.td h1 {
+  font: 400 clamp(58px, min(12vw, 15.3svh), 156px) / 0.8 var(--arcade);
+  letter-spacing: 0.005em;
+  max-width: none;
+  white-space: nowrap;
+  filter: drop-shadow(0 0.045em 0 #161333) drop-shadow(0 0.012em 0 #030411);
+}
+.td h1 span {
+  position: relative;
+  color: #516499;
+  -webkit-text-stroke: 0.04em #080921;
+  paint-order: stroke fill;
+  text-shadow:
+    0 0.022em #475281,
+    0 0.047em #303965,
+    0 0.067em #1d234b;
+}
+.td h1 span + span {
+  color: #ca411b;
+  text-shadow:
+    0 0.022em #c6391c,
+    0 0.047em #982636,
+    0 0.067em #681c39;
+}
+.td h1 span::after {
+  content: attr(data-word);
+  position: absolute;
+  inset: 0 0 auto;
+  background: linear-gradient(#fff 36%, #e0f6ff 36% 54%, #b1daff 54% 67%, #89aaff 67%);
+  background-clip: text;
+  -webkit-text-stroke: 0;
+  color: transparent;
+  text-shadow: none;
+  line-height: normal;
+}
+.td h1 span + span::after {
+  background-image: linear-gradient(#ffe785 34%, #ffca4e 34% 50%, #ff9b36 50% 65%, #ff6c29 65%);
+}
+.td .sub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8em;
+  margin-top: clamp(12px, 2.1svh, 23px);
+  text-transform: uppercase;
+  font: clamp(20px, min(3vw, 3.7svh), 40px) / 1 var(--arcade);
+  letter-spacing: 0.24em;
+  color: #8cecff;
+  text-shadow: 0 3px #264688;
+}
+.td .sub i {
+  height: 0.45em;
+  width: 2em;
+  background: #66dfff;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 100%, 50% 65%, 25% 65%, 25% 33%, 0 33%);
+}
+.td .sub i:last-child {
+  transform: scaleX(-1);
+}
+.td .selectMap {
+  margin: clamp(22px, 5svh, 62px) 0 clamp(16px, 2.6svh, 30px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-transform: uppercase;
+  font: 400 clamp(23px, 3.4svh, 34px) / 1 var(--arcade);
+  letter-spacing: 0.13em;
+}
+.td .selectMap::before,
+.td .selectMap::after {
+  content: "";
+  height: 8px;
+  width: 100px;
+  background: linear-gradient(90deg, transparent, #838abc);
+  clip-path: polygon(0 40%, 92% 40%, 96% 0, 100% 50%, 96% 100%, 92% 60%, 0 60%);
+}
+.td .selectMap::after {
+  transform: scaleX(-1);
+}
+.td .maps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(16px, 2.35vw, 32px);
+}
+.td .sector {
+  padding: 0;
+  isolation: isolate;
+  overflow: hidden;
+  text-align: left;
+  aspect-ratio: 0.785;
+  width: 100%;
+  border: 2px solid color-mix(in srgb, var(--accent) 58%, #232446);
+  border-radius: 12px;
+  box-shadow:
+    0 6px 0 #080b20,
+    0 12px 30px #0007;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+.td .sector:hover,
+.td .sector:focus-visible {
+  transform: translateY(-7px);
+  box-shadow: 0 0 25px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.td .scene,
+.td .sector::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.td .scene {
+  background: url("/defense/maps.webp") no-repeat center 40% / 300% auto;
+  transition: transform 0.35s;
+}
+.td .sector:hover .scene {
+  transform: scale(1.045);
+}
+.td .sector::before {
+  content: "";
+  background: linear-gradient(transparent 46%, #04081c40 61%, #060a21e6 79%, #06091cfb 100%);
+  z-index: 0;
+}
+.td .mapId {
+  text-transform: uppercase;
+  position: absolute;
+  left: 6%;
+  top: 5%;
+  font: 21px/1 var(--arcade);
+  letter-spacing: 1.3px;
+  padding: 4px 10px 5px;
+  background: #070a1ee6;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 4px;
+}
+.td .mapDetail {
+  position: absolute;
+  bottom: 6%;
+  left: 7%;
+}
+.td .mapName {
+  display: block;
+  text-transform: uppercase;
+  font: clamp(30px, min(4.2vw, 5.4svh), 52px) / 1 var(--arcade);
+  letter-spacing: 0.015em;
+  text-shadow: 0 3px #242b55;
+}
+.td .record {
+  gap: 8px;
+  margin-top: 9px;
+  color: #d0d5ec;
+  font-size: clamp(13px, 1.9svh, 16px);
+  font-weight: 500;
+  line-height: 1;
+}
+.td .record b {
+  color: #ffda67;
+  font-size: 1.12em;
+}
+.td .go {
+  position: absolute;
+  right: 7%;
+  bottom: 6%;
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+}
+.td .go svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 3;
+}
+.td dialog {
+  width: min(460px, 92vw);
+  max-height: 88svh;
+  padding: 28px;
+  color: var(--white);
+  background: linear-gradient(145deg, #191e3c, #0a0c1d);
+  border: 2px solid #505e93;
+  border-radius: 12px;
+  box-shadow: 0 16px 70px #000a;
+}
+.td dialog::backdrop {
+  background: #020314c9;
+  backdrop-filter: blur(5px);
+}
+.td dialog h2,
+.td .hud h2 {
+  font: 40px/1 var(--arcade);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.td dialog p {
+  font-size: 15px;
+  color: #ccd4ec;
+  margin: 12px 0 20px;
+  line-height: 1.5;
+}
+.td dialog b,
+.td h3 {
+  color: var(--accent);
+}
+.td dialog button:not(.square) {
+  width: 100%;
+  margin-top: 10px;
+}
+.td dialog .dismiss {
+  position: absolute;
+  right: 20px;
+  top: 23px;
+}
+.td .primary {
+  background: var(--accent);
+  border: 0;
+  color: #090b1e;
+  font: 26px var(--arcade);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  min-height: 46px;
+}
+.td .primary:hover:enabled {
+  background: #fff;
+}
+.td .primary:disabled {
+  background: #222a48;
+}
+.td .summary {
+  margin-top: 20px;
+}
+.td .arena {
+  width: min(100% - 32px, 1120px, calc(100svh + 212px));
+  margin: auto;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 0;
+  gap: 12px;
+}
+.td .hud {
+  padding: 10px 16px;
+  background: #0d1126f5;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  justify-content: space-between;
+  font-size: 16px;
+}
+.td .hud h2 {
+  font-size: 32px;
+  color: var(--accent);
+}
+.td .hud b {
+  font-weight: 700;
+}
+.td .money,
+.td .shop b,
+.td .context b {
+  color: #ffda62;
+}
+.td .timer {
+  font-variant-numeric: tabular-nums;
+}
+.td .hearts {
+  font-size: 26px;
+  color: #ff576e;
+  letter-spacing: 3px;
+}
+.td .hearts i {
+  font-style: normal;
+  color: var(--line);
+}
+.td .battle {
+  display: grid;
+  grid-template-columns: 1fr 316px;
+  gap: 14px;
+}
+.td .board {
+  position: relative;
+  align-self: start;
+  border: 2px solid var(--line);
+  border-radius: 5px;
+}
+.td canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+.td .toast {
+  pointer-events: none;
+  position: absolute;
+  bottom: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #050614e8;
+  padding: 8px 14px;
+  text-align: center;
+  border-radius: 4px;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.td aside {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 10px;
+  background: #0c1024f7;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.td .tabs,
+.td .launch .row {
+  display: flex;
+  gap: 6px;
+}
+.td .tabs button,
+.td .launch button {
+  flex: 1;
+}
+.td .tabs button {
+  font: 24px var(--arcade);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.td button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.td .shop {
+  display: grid;
+  gap: 6px;
+}
+.td .shop button {
+  display: grid;
+  grid-template-columns: 18px 34px 1fr auto;
+  gap: 8px;
+  min-height: clamp(42px, 6.6svh, 65px);
+  font-size: 14px;
+  text-align: left;
+  padding: 4px 9px;
+}
+.td .shop kbd {
+  font: 18px var(--arcade);
+  text-align: center;
+  color: #bdc6e8;
+  border: 1px solid #454d6d;
+  border-radius: 3px;
+}
+.td .shop b.costly {
+  color: #a7a9c5;
+}
+.td .context {
+  position: relative;
+  font-size: 14px;
+  margin: 2px;
+}
+.td .context p {
+  color: #c6cce3;
+  margin-top: 7px;
+  line-height: 1.38;
+}
+.td .context h3 {
+  font-size: 16px;
+  padding-right: 25px;
+}
+.td .attrs,
+.td .lineup {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  align-items: center;
+  margin-top: 8px;
+}
+.td .cancel {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 0;
+  width: 24px;
+  min-height: 24px;
+  border: 0;
+}
+.td .upgrade {
+  font-size: 13px;
+  width: 100%;
+  margin-top: 4px;
+  min-height: 35px;
+  padding: 4px 6px;
+}
+.td .upgrade:enabled {
+  border-color: var(--accent);
+}
+.td .launch {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+}
+.td .launch .row button {
+  min-height: 34px;
+  font-size: 14px;
+}
+@media (min-width: 861px) and (max-height: 800px) {
+  .td aside {
+    padding: 8px;
+    gap: 6px;
+  }
+  .td .shop {
+    gap: 4px;
+  }
+  .td .shop button {
+    min-height: 40px;
+    padding-block: 2px;
+  }
+  .td .context p,
+  .td .attrs {
+    font-size: 12px;
+    margin-top: 4px;
+  }
+  .td .upgrade {
+    min-height: 28px;
+    padding-block: 2px;
+  }
+  .td .tabs button {
+    min-height: 34px;
+  }
+}
+@media (max-width: 860px) {
+  .td .arena {
+    max-width: 660px;
+  }
+  .td .hud {
+    font-size: 14px;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+  .td .hud h2 {
+    font-size: 24px;
+  }
+  .td .battle {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .td .board {
+    width: 100%;
+  }
+  .td .shop {
+    display: flex;
+  }
+  .td .shop button {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 2px;
+    font-size: 11px;
+    padding: 5px 1px;
+    text-align: center;
+    line-height: 1.05;
+  }
+  .td .shop kbd {
+    display: none;
+  }
+  .td .shop button span {
+    flex: 1;
+  }
+  .td aside {
+    padding: 6px;
+    gap: 6px;
+  }
+  .td .tabs button {
+    font-size: 21px;
+    min-height: 32px;
+  }
+  .td .launch {
+    display: flex;
+    gap: 6px;
+    order: -1;
+  }
+  .td .launch button {
+    white-space: nowrap;
+    padding: 0 10px;
+    min-height: 40px;
+    font-size: 20px;
+  }
+  .td .mapName {
+    font-size: 4.5vw;
+  }
+  .td .go svg {
+    width: 18px;
+    height: 18px;
+  }
+  .td .record {
+    font-size: 12px;
+    gap: 5px;
+  }
+}
+@media (max-width: 680px) {
+  .td {
+    background-size: cover;
+  }
+  .td .menu {
+    display: block;
+    padding: 90px 16px 38px;
+  }
+  .td header {
+    padding: 16px;
+  }
+  .td .brand {
+    font-size: 23px;
+    gap: 6px;
+  }
+  .td .brand svg {
+    width: 26px;
+  }
+  .td .manual {
+    font-size: 13px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .td header .row {
+    gap: 6px;
+  }
+  .td .menuContent {
+    margin: auto;
+    max-width: 460px;
+  }
+  .td h1 {
+    font-size: min(14.1vw, 76px);
+  }
+  .td .sub {
+    font-size: 19px;
+  }
+  .td .selectMap {
+    font-size: 22px;
+    margin: 25px 0 16px;
+    gap: 10px;
+  }
+  .td .selectMap:before,
+  .td .selectMap:after {
+    width: 56px;
+  }
+  .td .maps {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .td .sector {
+    aspect-ratio: 2.55;
+  }
+  .td .sector::before {
+    background: linear-gradient(90deg, #050922f0, #080c2580 54%, transparent);
+  }
+  .td .mapId {
+    left: 5%;
+    top: 10%;
+    font-size: 16px;
+  }
+  .td .mapDetail {
+    left: 5%;
+    bottom: 12%;
+  }
+  .td .mapName {
+    font-size: 36px;
+  }
+  .td .record {
+    margin-top: 5px;
+    font-size: 13px;
+  }
+  .td .go {
+    bottom: calc(50% - 17px);
+    background: #080b23db;
+    width: 34px;
+    height: 34px;
+    border-radius: 5px;
+    right: 5%;
+  }
+  .td .arena {
+    width: calc(100% - 12px);
+    padding: 6px 0;
+    justify-content: flex-start;
+    gap: 7px;
+  }
+  .td .hud {
+    font-size: 12px;
+  }
+  .td .hud h2 {
+    display: none;
+  }
+  .td .hearts {
+    font-size: 20px;
+    letter-spacing: 1px;
+  }
+  .td .square {
+    width: 36px;
+    min-height: 36px;
+  }
+  .td .context p {
+    font-size: 13px;
+  }
+  .td .context {
+    margin: 4px;
+  }
+  .td .shop button {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .td * {
+    transition: none !important;
+  }
+}

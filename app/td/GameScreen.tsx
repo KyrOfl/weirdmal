@@ -1,0 +1,667 @@
+"use client";
+
+import {
+  useEffect,
+  useRef,
+  useState,
+  useReducer,
+  type CSSProperties,
+  type ReactNode,
+  type PointerEvent,
+} from "react";
+import {
+  Battle,
+  cell,
+  income,
+  items,
+  maps,
+  monsters,
+  size,
+  stats,
+  threshold,
+  wavePlan,
+  xOf,
+  yOf,
+  type Tower,
+} from "./game";
+import { cup, dimensions, pixels, ship, units, weapons, type Sprite } from "./sprites";
+import { painter } from "./render";
+
+const key = (i: number) => "weirdmal.orc-invasion." + i;
+const number = (value: number) => value.toLocaleString("en-US");
+const clock = (s: number) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const accent = (i: number) => ({ "--accent": maps[i].tint }) as CSSProperties;
+
+function readBest(i: number) {
+  try {
+    return Number(localStorage.getItem(key(i))) || 0;
+  } catch {
+    return 0;
+  }
+}
+function Pixel({ art, width = 32 }: { art: Sprite; width?: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={width}
+      viewBox={"0 0 " + dimensions(art).join(" ")}
+      shapeRendering="crispEdges"
+    >
+      {pixels(art).map(([fill, d]) => (
+        <path key={fill} fill={fill} d={d} />
+      ))}
+    </svg>
+  );
+}
+const icons = {
+  help: "M9 8V5H16V10H12V14 M12 17V19 M5 2H19V4H22V20H19V22H5V20H2V4H5Z",
+  full: "M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15",
+  exit: "M9 3V9H3 M15 3V9H21 M21 15H15V21 M3 15H9V21",
+  close: "M4 4L20 20 M20 4L4 20",
+  pause: "M6 4H9V20H6Z M15 4H18V20H15Z",
+  arrow: "M3 12H20 M13 5L20 12L13 19",
+};
+function Icon({ name }: { name: keyof typeof icons }) {
+  return (
+    <svg
+      width="20"
+      height="20"
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+    >
+      <path d={icons[name]} />
+    </svg>
+  );
+}
+
+function Modal({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      aria-label={title}
+      ref={ref}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
+      <h2>{title}</h2>
+      {children}
+    </dialog>
+  );
+}
+
+function Guide({ close }: { close: () => void }) {
+  return (
+    <Modal title="How to play" close={close}>
+      <button className="square dismiss" aria-label="Close" onClick={close}>
+        <Icon name="close" />
+      </button>
+      <p>
+        Orcs have invaded space! Stop 40 waves from reaching the green exit. The third escape ends your run.
+      </p>
+      <h3>Build your defense</h3>
+      <p>
+        Choose a tower with <b>1–5</b> or a building with <b>6–7</b>. Place it on empty ground near the
+        glowing road. On touchscreens, tap once to preview and again to confirm.
+      </p>
+      <p>
+        Start with three archers or a laser and an archer. Cover both routes on Ember Rift. Press <b>Space</b>{" "}
+        to launch a wave or pause combat. <b>Esc</b> cancels a selection or opens the pause menu.
+      </p>
+      <h3>Upgrade and adapt</h3>
+      <p>
+        Select a tower marked <b>+</b> to upgrade after 12 shots, or 6 freeze pulses. A final specialization
+        takes 24 more shots, reduced by 3 for the first kill. Freeze has one upgrade.
+      </p>
+      <p>
+        BOB grants a permanent roadblock every three cleared waves, starting immediately. Use it between
+        waves. The Consumer adds 30% to kill rewards.
+      </p>
+      <h3>Survive all 40 waves</h3>
+      <p>
+        Bosses arrive on waves 10, 20 and 30. All three return on wave 40. The squid and dragon resist slowing
+        and freezing. Each cleared wave pays 100, 200, 350, then 0 gold in successive groups of ten.
+      </p>
+      <p>
+        Victory score = 600 × lives × gold ÷ game seconds. Timing begins on wave 1 and includes build breaks.
+        Pausing stops the clock. Each map keeps its best score in this browser.
+      </p>
+      <button className="primary" onClick={close}>
+        Got it
+      </button>
+    </Modal>
+  );
+}
+
+function Menu({ play }: { play: (i: number) => void }) {
+  const [scores, setScores] = useState<number[]>([]);
+  const [help, setHelp] = useState(false);
+  const [full, setFull] = useState(false);
+  const [canFull, setCanFull] = useState(false);
+  useEffect(() => {
+    const sync = () => setFull(Boolean(document.fullscreenElement));
+    const refresh = () => setScores(maps.map((_, i) => readBest(i)));
+    const id = requestAnimationFrame(() => {
+      sync();
+      refresh();
+      setCanFull(document.fullscreenEnabled);
+    });
+    document.addEventListener("fullscreenchange", sync);
+    window.addEventListener("storage", refresh);
+    return () => {
+      cancelAnimationFrame(id);
+      document.removeEventListener("fullscreenchange", sync);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+  return (
+    <div className="menu">
+      <header>
+        <div className="brand">
+          <Pixel art={ship} width={34} />
+          WeirdMal
+        </div>
+        <div className="row">
+          <button className="manual" onClick={() => setHelp(true)}>
+            <Icon name="help" />
+            How to play
+          </button>
+          {canFull && (
+            <button
+              className="square"
+              aria-label={full ? "Exit fullscreen" : "Fullscreen"}
+              onClick={() => {
+                const change = full
+                  ? document.exitFullscreen()
+                  : document.documentElement.requestFullscreen();
+                change.catch(() => setCanFull(false));
+              }}
+            >
+              <Icon name={full ? "exit" : "full"} />
+            </button>
+          )}
+        </div>
+      </header>
+      <div className="menuContent">
+        <div className="title">
+          <h1 aria-label="Orc Invasion">
+            <span data-word="ORC">ORC</span> <span data-word="INVASION">INVASION</span>
+          </h1>
+          <div className="sub">
+            <i />
+            Tower Defense
+            <i />
+          </div>
+        </div>
+        <h2 className="selectMap">Select a map</h2>
+        <div className="maps">
+          {maps.map((m, i) => (
+            <button className="sector" key={m.name} style={accent(i)} onClick={() => play(i)}>
+              <span className="scene" style={{ backgroundPositionX: i * 50 + "%" }} />
+              <span className="mapId">Map 0{i + 1}</span>
+              <span className="mapDetail">
+                <span className="mapName">{m.name}</span>
+                <span className="record">
+                  <Pixel art={cup} width={21} />
+                  High score <b>{number(scores[i] ?? 0)}</b>
+                </span>
+              </span>
+              <span className="go">
+                <Icon name="arrow" />
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {help && <Guide close={() => setHelp(false)} />}
+    </div>
+  );
+}
+
+function Details({ b, t, change, block }: { b: Battle; t: Tower; change: () => void; block: () => void }) {
+  const item = items[t.kind],
+    price = item.upgrades[t.level];
+  const need = threshold(t);
+  const wait = b.blockWait;
+  return (
+    <div className="details">
+      <div className="row">
+        <Pixel art={weapons[t.kind]} />
+        <h3>{item.name}</h3>
+      </div>
+      {t.kind === 5 ? (
+        <>
+          <p>{b.blocks.size} placed · Permanent blocks</p>
+          <button className="upgrade" disabled={!!wait || b.running} onClick={block}>
+            {wait
+              ? "Recharging · " + wait + " wave" + (wait === 1 ? "" : "s")
+              : b.running
+                ? "Available after wave"
+                : "Place block"}
+          </button>
+        </>
+      ) : t.kind === 6 ? (
+        <p>Active · +30% gold on all kills</p>
+      ) : (
+        <>
+          <Attributes kind={t.kind} level={t.level} />
+          {price ? (
+            <>
+              <p>
+                {t.level ? "Specialize" : "Upgrade"} · {Math.min(t.shots, need)} / {need}{" "}
+                {t.kind === 4 ? "pulses" : "shots"} · <b>{price} gold</b>
+              </p>
+              {(t.level ? [2, 3] : [1]).map((level) => (
+                <button
+                  key={level}
+                  className="upgrade"
+                  disabled={t.shots < need || b.gold < price}
+                  onClick={() => {
+                    b.upgrade(t, level);
+                    change();
+                  }}
+                >
+                  {item.paths[level - 1]}
+                </button>
+              ))}
+            </>
+          ) : (
+            <p>Max level · {item.paths[t.level - 1]}</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Attributes({ kind, level }: { kind: number; level: number }) {
+  if (kind >= 5) return null;
+  const { range, damage, pierce, delay } = stats(kind, level);
+  return (
+    <div className="attrs">
+      <span>
+        {kind === 2
+          ? "% HP"
+          : kind === 4
+            ? "Freeze"
+            : damage + (kind === 0 && level === 2 ? " × 2" : "") + " DMG"}
+      </span>
+      <span>{range === 30 ? "Map" : range + " tiles"}</span>
+      <span>{delay}s</span>
+      {kind !== 4 && <span>{pierce}% pierce</span>}
+    </div>
+  );
+}
+
+function Arena({ index, leave }: { index: number; leave: () => void }) {
+  const [b, setBattle] = useState(() => new Battle(index));
+  const [kind, pick] = useState(-1);
+  const [selected, inspect] = useState<Tower>();
+  const [tab, setTab] = useState(0);
+  const [hover, aim] = useState(-1);
+  const [note, say] = useState("");
+  const [help, setHelp] = useState(false);
+  const [saved, setSaved] = useState(true);
+  const [best, setBest] = useState(() => readBest(index));
+  const [, change] = useReducer((v) => v + 1, 0);
+  const surface = useRef<HTMLCanvasElement>(null);
+  const cursor = useRef({ kind, hover, selected });
+  useEffect(() => {
+    cursor.current = { kind, hover, selected };
+  }, [kind, hover, selected]);
+
+  function clear() {
+    pick(-1);
+    inspect(undefined);
+    say("");
+    aim(-1);
+  }
+  function choose(i: number) {
+    clear();
+    setTab(i >= 5 ? 1 : 0);
+    const existing = i >= 5 && b.towers.find((t) => t.kind === i);
+    if (existing) inspect(existing);
+    else pick(kind === i ? -1 : i);
+  }
+  function pause() {
+    b.setPaused(!b.paused);
+    change();
+  }
+  function launch() {
+    if (kind === 7) clear();
+    say("");
+    b.start();
+    change();
+  }
+  function place(p: number) {
+    if (b.end || b.paused || p < 0) return;
+    if (kind === -1) {
+      const t = b.towerAt(p);
+      clear();
+      if (t) {
+        inspect(t);
+        setTab(t.kind >= 5 ? 1 : 0);
+      }
+      return;
+    }
+    const reason = b.invalid(kind, p);
+    if (reason) {
+      say(reason);
+      return;
+    }
+    if (kind === 7) {
+      if (b.placeBlock(p)) {
+        clear();
+        inspect(b.towers.find((t) => t.kind === 5));
+      }
+      return;
+    }
+    const t = b.build(kind, p);
+    clear();
+    if (kind === 5 && !b.running) pick(7);
+    else inspect(t);
+  }
+
+  useEffect(() => {
+    const draw = painter(surface.current!, b);
+    let frame = 0,
+      then = performance.now(),
+      last = 0,
+      acc = 0;
+    function tick(now: number) {
+      acc += Math.min(0.2, (now - then) / 1000) * b.speed;
+      then = now;
+      while (acc >= 1 / 60) {
+        b.step(1 / 60);
+        acc -= 1 / 60;
+      }
+      const { hover, kind, selected } = cursor.current;
+      draw(hover, kind, selected);
+      if (now - last > 100 || b.end) {
+        change();
+        last = now;
+      }
+      if (b.end === "won") {
+        const value = Math.max(readBest(index), b.score);
+        setBest(value);
+        try {
+          localStorage.setItem(key(index), String(value));
+        } catch {
+          setSaved(false);
+        }
+      }
+      if (!b.end) frame = requestAnimationFrame(tick);
+    }
+    function hide() {
+      if (document.hidden && b.wave && !b.end) {
+        b.setPaused(true);
+        change();
+      }
+    }
+    document.addEventListener("visibilitychange", hide);
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [b, index]);
+
+  useEffect(() => {
+    function keydown(e: KeyboardEvent) {
+      if (b.end || b.paused || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (/^[1-7]$/.test(e.key)) choose(+e.key - 1);
+      else if (e.key === "Escape") {
+        if (kind !== -1 || selected) clear();
+        else pause();
+      } else if (e.code === "Space") {
+        e.preventDefault();
+        if (b.running) pause();
+        else launch();
+      } else if (e.key.startsWith("Arrow")) {
+        e.preventDefault();
+        const p = hover < 0 ? cell(9, 9) : hover;
+        const clamp = (n: number) => Math.max(0, Math.min(size - 1, n));
+        aim(
+          cell(
+            clamp(xOf(p) + Number(e.key === "ArrowRight") - Number(e.key === "ArrowLeft")),
+            clamp(yOf(p) + Number(e.key === "ArrowDown") - Number(e.key === "ArrowUp")),
+          ),
+        );
+        surface.current?.focus();
+      } else if (e.key === "Enter" && e.target === surface.current) place(hover);
+    }
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  });
+  function locate(e: PointerEvent<HTMLCanvasElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.floor(((e.clientX - rect.left) * size) / rect.width),
+      y = Math.floor(((e.clientY - rect.top) * size) / rect.height);
+    return x < 0 || x >= size || y < 0 || y >= size ? -1 : cell(x, y);
+  }
+  function restart() {
+    clear();
+    setTab(0);
+    setBattle(new Battle(index));
+  }
+  const preview = wavePlan(b.nextWave);
+  const info =
+    kind === 7 ? "Choose a road tile to place a permanent block." : kind >= 0 ? items[kind].info : "";
+  const invalid = hover >= 0 && kind >= 0 ? b.invalid(kind, hover) : "";
+  const won = b.end === "won";
+  return (
+    <div className="arena" style={accent(index)}>
+      <div className="hud">
+        <h2>{b.map.name}</h2>
+        <span>
+          Wave <b>{b.nextWave} / 40</b>
+        </span>
+        <span className="money">
+          Gold <b>{number(b.gold)}</b>
+        </span>
+        <span className="hearts" aria-label={b.lives + " lives"}>
+          {"♥".repeat(b.lives)}
+          <i>{"♥".repeat(3 - b.lives)}</i>
+        </span>
+        <span className="timer">{clock(b.time)}</span>
+        <button className="square" aria-label="Pause" onClick={pause}>
+          <Icon name="pause" />
+        </button>
+      </div>
+      <div className="battle">
+        <div className="board">
+          <canvas
+            aria-label="Defense grid. Choose a tower, then use arrow keys and Enter to build."
+            ref={surface}
+            tabIndex={0}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              clear();
+            }}
+            onPointerMove={(e) => {
+              if (e.pointerType === "mouse") {
+                aim(locate(e));
+                say("");
+              }
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === "mouse") aim(-1);
+            }}
+            onPointerUp={(e) => {
+              if (e.button !== 0) return;
+              const p = locate(e);
+              if (e.pointerType !== "mouse" && kind >= 0 && hover !== p) {
+                aim(p);
+                say("Tap again to confirm");
+              } else place(p);
+            }}
+          />
+          {(invalid || note) && (
+            <div className="toast" role="status">
+              {invalid || note}
+            </div>
+          )}
+        </div>
+        <aside>
+          <div className="tabs">
+            {["Towers", "Buildings"].map((label, i) => (
+              <button
+                key={label}
+                aria-pressed={tab === i}
+                onClick={() => {
+                  clear();
+                  setTab(i);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="shop">
+            {items.map((item, i) => {
+              if (Number(i >= 5) !== tab) return null;
+              const built = i >= 5 && b.towers.find((t) => t.kind === i);
+              return (
+                <button
+                  key={i}
+                  aria-pressed={kind === i || selected?.kind === i || (kind === 7 && i === 5)}
+                  onClick={() => choose(i)}
+                  title={item.info}
+                >
+                  <kbd>{i + 1}</kbd>
+                  <Pixel art={weapons[i]} />
+                  <span>{item.name}</span>
+                  <b className={!built && item.cost > b.gold ? "costly" : ""}>
+                    {built ? (i === 5 && !b.blockWait ? "Ready" : "Built") : item.cost}
+                  </b>
+                </button>
+              );
+            })}
+          </div>
+          <div className="context">
+            {(selected || kind >= 0) && (
+              <button className="cancel" aria-label="Cancel selection" onClick={clear}>
+                <Icon name="close" />
+              </button>
+            )}
+            {selected ? (
+              <Details
+                t={selected}
+                b={b}
+                change={change}
+                block={() => {
+                  clear();
+                  pick(7);
+                }}
+              />
+            ) : kind >= 0 ? (
+              <>
+                <h3>{kind === 7 ? "Place block" : items[kind].name}</h3>
+                <Attributes kind={kind} level={0} />
+                <p>{info}</p>
+              </>
+            ) : (
+              <>
+                <h3>
+                  {b.running ? "In combat" : "Incoming"} · {preview.escorts.length + preview.bosses.length}{" "}
+                  enemies
+                </h3>
+                <div className="lineup">
+                  {[...new Set([...preview.bosses, ...preview.escorts])].map((k) => (
+                    <span key={k} title={monsters[k].name}>
+                      <Pixel art={units[k]} width={29} />
+                    </span>
+                  ))}
+                </div>
+                <p>
+                  {!b.wave
+                    ? "Build beside the road. Stop enemies before they reach the green exit."
+                    : preview.bosses.length
+                      ? "Boss wave · " + preview.bosses.map((k) => monsters[k].name).join(", ")
+                      : "Wave reward · " + income(b.nextWave) + " gold"}
+                </p>
+              </>
+            )}
+          </div>
+          <div className="launch">
+            <div className="row">
+              <button
+                aria-pressed={b.auto}
+                onClick={() => {
+                  b.toggleAuto();
+                  change();
+                }}
+              >
+                Auto {b.auto ? "on" : "off"}
+              </button>
+              <button
+                aria-label="Game speed"
+                onClick={() => {
+                  b.cycleSpeed();
+                  change();
+                }}
+              >
+                {b.speed}×
+              </button>
+            </div>
+            <button className="primary" disabled={b.running} onClick={launch}>
+              {b.running
+                ? "Wave " + b.wave + " · " + (b.plan.escorts.length - b.spawned + b.mobs.length) + " left"
+                : "Start wave " + b.nextWave + (b.auto && b.wave ? " · " + Math.ceil(b.countdown) + "s" : "")}
+            </button>
+          </div>
+        </aside>
+      </div>
+      {(b.paused || b.end) && !help && (
+        <Modal
+          title={b.end ? (won ? "Sector defended" : "Sector lost") : "Paused"}
+          close={b.end ? leave : pause}
+        >
+          <div className="summary">
+            <h3>
+              {b.map.name} · Wave {b.wave} / 40
+            </h3>
+            <p>
+              {number(b.kills)} kills · {clock(b.time)} · {number(b.gold)} gold
+            </p>
+            {won && (
+              <>
+                <h2>{number(b.score)} points</h2>
+                <p>{saved ? "High score " + number(best) : "Browser storage unavailable"}</p>
+              </>
+            )}
+          </div>
+          {!b.end && (
+            <button className="primary" onClick={pause}>
+              Resume
+            </button>
+          )}
+          <button className={b.end ? "primary" : ""} onClick={restart}>
+            {b.end ? "Play again" : "Restart"}
+          </button>
+          {!b.end && <button onClick={() => setHelp(true)}>How to play</button>}
+          <button onClick={leave}>Map selection</button>
+        </Modal>
+      )}
+      {help && <Guide close={() => setHelp(false)} />}
+    </div>
+  );
+}
+
+export default function Game() {
+  const [index, play] = useState(-1);
+  return (
+    <main className="td">
+      {index < 0 ? <Menu play={play} /> : <Arena index={index} leave={() => play(-1)} />}
+    </main>
+  );
+}
