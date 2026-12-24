@@ -199,7 +199,7 @@ test("the first three bosses arrive two seconds after the last escort, even on a
   }
 });
 
-test("the finale has only three empowered bosses immune to freeze and frost arrows", () => {
+test("the finale sends three trios of empowered bosses immune to freeze and frost arrows", () => {
   const b = new Battle(0);
   b.gold = 2000;
   const freezer = b.build(4, cell(14, 1));
@@ -208,17 +208,39 @@ test("the finale has only three empowered bosses immune to freeze and frost arro
   b.wave = 39;
   b.start();
   assert.equal(b.plan.escorts.length, 0);
-  assert.equal(b.remaining, 3);
-  assert.deepEqual(b.mobs.map(m => m.kind), [7,8,9]);
+  assert.equal(b.remaining, 9);
+  const trio = [7, 8, 9];
+  assert.deepEqual(b.mobs.map(m => m.kind), trio);
+  for (let i = 1; i <= 240; i++) {
+    b.step(1 / 60);
+    if (i === 119) assert.equal(b.mobs.length, 3);
+    if (i === 121 || i === 239) assert.equal(b.mobs.length, 6);
+  }
+  b.step(1 / 60);
+  assert.deepEqual(b.mobs.map(m => m.kind), [...trio, ...trio, ...trio]);
   for (const m of b.mobs) {
     assert.equal(m.max, Math.round(monsters[m.kind].hp * b.plan.scale) * 8);
     assert.equal(m.immune, true);
   }
-  for (let i=0; i<120; i++) b.step(1/60);
   assert.equal(freezer.shots, 0);
   assert.ok(archer.shots > 0);
-  assert.equal(b.mobs.length, 3);
   assert.ok(b.mobs.every(m => !m.freeze && !m.slow));
+});
+
+test("clearing a boss trio early does not end the finale while reinforcements are queued", () => {
+  const b = new Battle(0);
+  b.wave = 39;
+  b.start();
+  for (const remaining of [6, 3, 0]) {
+    assert.equal(b.mobs.length, 3);
+    b.mobs.length = 0;
+    b.step(1 / 60);
+    assert.equal(b.remaining, remaining);
+    assert.equal(b.end, remaining ? null : "won");
+    if (remaining) {
+      for (let i = 0; i < 120; i++) b.step(1 / 60);
+    }
+  }
 });
 
 test("balance changes cover all enemies, waves and laser paths", () => {
@@ -372,7 +394,8 @@ openings.forEach(([laser, archer], i) =>
     while (!b.end) {
       for (const t of b.towers) b.upgrade(t, t.level ? 3 : 1);
       while (b.gold >= 100) {
-        const k = mix[b.towers.length % mix.length];
+        // Spend the last build break on splash damage for the three boss groups.
+        const k = b.nextWave === 40 ? 2 : mix[b.towers.length % mix.length];
         const spot = ranks[k].find(([p]) => !b.invalid(k, p));
         if (b.uniqueTower(k)) {
           const laserSlot = ranks[3].find(([p]) => !b.invalid(3, p));

@@ -140,7 +140,8 @@ function Guide({ close }: { close: () => void }) {
       <p>
         Bosses arrive last on waves 10, 20 and 30. The squid and dragon resist slows and freezes.
         Cannons deal 5% less damage to Squid and Big Giant and 10% less to Dragon.
-        Wave 40 brings only the three bosses, each with 8× HP and immunity to slows and freezes.
+        Wave 40 sends three groups of Squid, Big Giant and Dragon, two seconds apart.
+        All nine bosses have 8× HP and immunity to slows and freezes.
         Only kills earn gold. Enemies drop 5 less gold on waves 11–20 and 10 less from wave 21,
         before the Consumer bonus.
       </p>
@@ -646,17 +647,19 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
               </>
             ) : b.nextWave === 40 ? (
               <>
-                <h3>Final wave · 3 bosses</h3>
+                <h3>Final wave · {preview.bosses.length} bosses</h3>
                 <p>8× HP · Immune to slows and freezes</p>
-                {preview.bosses.map((k) => {
-                  const boss = b.mobs.find((m) => m.kind === k);
-                  const max = enemyHealth(k, b.nextWave, preview.scale);
-                  const hp = b.running ? Math.ceil(boss?.hp ?? 0) : max;
+                {lineup.map((k) => {
+                  const total = preview.bosses.filter((kind) => kind === k).length;
+                  const active = b.running ? b.mobs.filter((m) => m.kind === k) : [];
+                  const queued = b.running ? b.plan.order.slice(b.spawned).filter((kind) => kind === k).length : total;
+                  const perBoss = enemyHealth(k, b.nextWave, preview.scale);
+                  const hp = Math.ceil(active.reduce((sum, m) => sum + m.hp, queued * perBoss));
                   return (
                     <div className="boss" key={k}>
                       <Pixel art={units[k]} width={25} />
-                      {monsters[k].name}
-                      <progress aria-label={monsters[k].name + " health"} value={hp} max={max} />
+                      <span>{monsters[k].name} ×{active.length + queued}</span>
+                      <progress aria-label={monsters[k].name + " total health"} value={hp} max={perBoss * total} />
                       {number(hp)}
                     </div>
                   );

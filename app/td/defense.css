@@ -460,7 +460,7 @@
 }
 .td .boss {
   display: grid;
-  grid-template-columns: 26px 72px 1fr 54px;
+  grid-template-columns: 26px 84px minmax(0, 1fr) 58px;
   align-items: center;
   gap: 6px;
   margin-top: 6px;

@@ -270,8 +270,10 @@ export type Effect = {
   text?: string;
 };
 
+const finalGroup = [7, 8, 9];
+
 export function wavePlan(w: number) {
-  const bosses = w === 40 ? [7, 8, 9] : w % 10 === 0 ? [6 + w / 10] : [];
+  const bosses = w === 40 ? [...finalGroup, ...finalGroup, ...finalGroup] : w % 10 === 0 ? [6 + w / 10] : [];
   const pools = [
     [0],
     [0, 0, 1],
@@ -288,7 +290,8 @@ export function wavePlan(w: number) {
   const escorts = Array.from({ length: count }, (_, i) => pool[(i + w) % pool.length]);
   return {
     bosses, escorts, order: [...escorts, ...bosses],
-    interval: Math.max(0.25, 0.91 - w * 0.025),
+    groupSize: w === 40 ? finalGroup.length : 1,
+    interval: w === 40 ? 2 : Math.max(0.25, 0.91 - w * 0.025),
     scale: 1 + (w - 1) ** 2 / 230,
   };
 }
@@ -447,10 +450,7 @@ export class Battle {
     this.plan = wavePlan(++this.wave);
     this.running = true;
     this.wait = this.spawned = 0;
-    if (this.wave === 40) {
-      for (const kind of this.plan.bosses) this.spawn(kind);
-      this.spawned = this.plan.bosses.length;
-    } else this.spawnNext();
+    this.spawnNext();
   }
 
   get remaining() {
@@ -458,7 +458,7 @@ export class Battle {
   }
 
   private spawnNext() {
-    this.spawn(this.plan.order[this.spawned++]);
+    for (let i = 0; i < this.plan.groupSize; i++) this.spawn(this.plan.order[this.spawned++]);
     const bossNext = this.plan.bosses.length && this.spawned === this.plan.escorts.length;
     this.wait += bossNext ? 2 : this.plan.interval;
   }
