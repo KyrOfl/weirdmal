@@ -112,16 +112,16 @@ export const maps = [
 export type Sector = (typeof maps)[number];
 
 export const monsters = [
-  { name: "Orc", hp: 85, armor: 0, speed: 2, gold: 20, tier: 1 },
-  { name: "Big Orc", hp: 125, armor: 0, speed: 2, gold: 30, tier: 1 },
-  { name: "Elf", hp: 80, armor: 0, speed: 3, gold: 25, tier: 1 },
-  { name: "Armored Orc", hp: 125, armor: 50, speed: 2, gold: 45, tier: 2 },
-  { name: "Armored Elf", hp: 100, armor: 25, speed: 3, gold: 45, tier: 2 },
-  { name: "Giant", hp: 450, armor: 50, speed: 1.35, gold: 60, tier: 3 },
-  { name: "Fast Giant", hp: 400, armor: 30, speed: 2, gold: 60, tier: 3 },
-  { name: "Squid", hp: 1000, armor: 50, speed: 2, gold: 150, tier: 4 },
-  { name: "Big Giant", hp: 1250, armor: 50, speed: 2, gold: 150, tier: 4 },
-  { name: "Dragon", hp: 1750, armor: 65, speed: 2, gold: 150, tier: 4 },
+  { name: "Orc", hp: 85, armor: 0, speed: 2, gold: 10, tier: 1 },
+  { name: "Big Orc", hp: 125, armor: 0, speed: 2, gold: 20, tier: 1 },
+  { name: "Elf", hp: 80, armor: 0, speed: 3, gold: 15, tier: 1 },
+  { name: "Armored Orc", hp: 125, armor: 50, speed: 2, gold: 35, tier: 2 },
+  { name: "Armored Elf", hp: 100, armor: 25, speed: 3, gold: 35, tier: 2 },
+  { name: "Giant", hp: 450, armor: 50, speed: 1.35, gold: 50, tier: 3 },
+  { name: "Fast Giant", hp: 400, armor: 30, speed: 2, gold: 50, tier: 3 },
+  { name: "Squid", hp: 1000, armor: 50, speed: 2, gold: 140, tier: 4 },
+  { name: "Big Giant", hp: 1250, armor: 50, speed: 2, gold: 140, tier: 4 },
+  { name: "Dragon", hp: 1750, armor: 65, speed: 2, gold: 140, tier: 4 },
 ];
 
 export const items = [
@@ -139,13 +139,13 @@ export const items = [
     range: 2.7,
     info: "Rapid, short-range armor piercing.",
     upgrades: [75, 150],
-    paths: ["+10 damage", "Overclock · Double fire rate", "Heavy beam · 80 damage, 45% pierce"],
+    paths: ["+10 damage", "Overclock · Double fire rate", "Heavy beam · 70 damage, 45% pierce"],
   },
   {
     name: "Long Range Cannon",
     cost: 300,
     range: 6,
-    info: "Hits for 75 / 50 / 25 / 10% of max HP by tier. Can miss.",
+    info: "Slow shells deal 75 / 50 / 25 / 10% max HP by tier, with splash damage. Can miss.",
     upgrades: [100, 200],
     paths: [
       "Cover the whole map",
@@ -161,7 +161,7 @@ export const items = [
     upgrades: [150, 250],
     paths: [
       "+25 damage and faster fire",
-      "Burst · 160 damage, regular speed, 3 stray shots",
+      "Burst · 160 damage, regular speed, 3 impact fragments",
       "Phase · 110 damage, 100% pierce",
     ],
   },
@@ -169,13 +169,13 @@ export const items = [
     name: "Magnetic-X Freeze",
     cost: 1000,
     range: 3.6,
-    info: "Freezes enemies for 1.6s after 1s in range. Recharges in 5s.",
+    info: "Freezes enemies for 1.6s after 1s in range. Recharges in 5s. Limit one.",
     upgrades: [300],
     paths: ["Reduce recharge to 3s"],
   },
   {
     name: "BOB",
-    cost: 250,
+    cost: 450,
     range: 0,
     info: "2 × 2 building. Add a permanent roadblock between waves. Recharges every 3 cleared waves. Limit one.",
     upgrades: [],
@@ -199,12 +199,19 @@ export type Tower = {
   kills: number;
   cooldown: number;
 };
+export function refund(t: Tower) {
+  const item = items[t.kind];
+  // Levels 2 and 3 are alternatives at the same price.
+  const paid = item.upgrades.slice(0, Math.min(2, t.level)).reduce((sum, price) => sum + price, item.cost);
+  return Math.round(paid * 0.6);
+}
+
 export function stats(kind: number, level: number) {
   const a = level === 2,
     b = level === 3;
   return {
     range: kind === 2 && level ? 30 : items[kind].range,
-    damage: [b ? 55 : level ? 45 : 30, b ? 80 : level ? 40 : 30, 0, a ? 160 : b ? 110 : level ? 80 : 55, 0][
+    damage: [b ? 55 : level ? 45 : 30, b ? 70 : level ? 35 : 25, 0, a ? 160 : b ? 110 : level ? 80 : 55, 0][
       kind
     ],
     pierce: [0, b ? 45 : 30, 100, b ? 100 : 50, 0][kind],
@@ -212,11 +219,15 @@ export function stats(kind: number, level: number) {
   };
 }
 export function threshold(t: Tower) {
-  return t.level ? 24 - (t.kills ? 3 : 0) : t.kind === 4 ? 6 : 12;
+  return t.level ? 40 : 20;
+}
+export function experience(t: Tower) {
+  return t.shots + (t.level === 1 && t.kills > 0 ? 3 : 0);
 }
 
 export type Enemy = {
   id: number;
+  immune: boolean;
   kind: number;
   hp: number;
   max: number;
@@ -230,6 +241,18 @@ export type Enemy = {
   exposure: Map<Tower, number>;
   route: number[];
 };
+export const blastRadius = 1.5;
+type Shell = {
+  source: Tower;
+  siege: boolean;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  duration: number;
+  elapsed: number;
+};
+
 export type Effect = {
   x: number;
   y: number;
@@ -254,12 +277,14 @@ export function wavePlan(w: number) {
     [6, 5, 4, 5, 6],
   ];
   const pool = pools[[2, 4, 6, 9, 13, 16, 21, 28].filter((n) => w > n).length];
-  const count = 7 + Math.floor(w * 1.35) + (bosses.length ? 8 : 0);
+  const count = w === 40 ? 0 : (w <= 10 ? 6 : 5) + Math.floor(w * 1.35) + (bosses.length ? 8 : 0);
   const escorts = Array.from({ length: count }, (_, i) => pool[(i + w) % pool.length]);
   return { bosses, escorts, interval: Math.max(0.25, 0.91 - w * 0.025), scale: 1 + (w - 1) ** 2 / 230 };
 }
 
-export const income = (w: number) => (w <= 10 ? 100 : w <= 20 ? 200 : w <= 30 ? 350 : 0);
+export const income = (w: number) => (w <= 30 ? 100 : 0);
+export const enemyHealth = (kind: number, wave: number, scale: number) =>
+  Math.round(monsters[kind].hp * scale) * (wave === 40 ? 8 : 1);
 const adjacent = (p: number) => [p + 1, p + size, p - size, p - 1].filter((n) => distance(p, n) === 1);
 const footprint = (kind: number, p: number) => (kind < 5 ? [p] : [p, p + 1, p + size, p + size + 1]);
 
@@ -280,6 +305,7 @@ export class Battle {
   blockReady = 0;
   mobs: Enemy[] = [];
   effects: Effect[] = [];
+  shells: Shell[] = [];
   flow: number[];
   detour: number[];
   plan = wavePlan(1);
@@ -335,6 +361,10 @@ export class Battle {
     return this.towers.find((t) => footprint(t.kind, t.p).includes(p));
   }
 
+  uniqueTower(kind: number) {
+    return kind >= 4 ? this.towers.find((t) => t.kind === kind) : undefined;
+  }
+
   invalid(kind: number, p: number) {
     if (p < 0 || p >= size * size) return "Outside the grid";
     if (kind === 7) {
@@ -348,7 +378,7 @@ export class Battle {
       if (this.map.entries.some((n) => !isFinite(flow[n]))) return "Leave a route from every entrance";
       return "";
     }
-    if (kind >= 5 && this.towers.some((t) => t.kind === kind)) return "One " + items[kind].name + " per map";
+    if (this.uniqueTower(kind)) return "One " + items[kind].name + " at a time";
     if (kind >= 5 && (xOf(p) >= size - 1 || yOf(p) >= size - 1)) return "Needs a 2 × 2 space";
     if (footprint(kind, p).some((n) => this.map.road.has(n) || this.towerAt(n))) return "Choose empty ground";
     return this.gold < items[kind].cost ? "Not enough gold" : "";
@@ -362,6 +392,14 @@ export class Battle {
     return t;
   }
 
+  sell(t: Tower) {
+    const index = this.towers.indexOf(t);
+    if (this.end || this.paused || index === -1) return;
+    this.towers.splice(index, 1);
+    this.gold += refund(t);
+    for (const m of this.mobs) m.exposure.delete(t);
+  }
+
   placeBlock(p: number) {
     if (this.end || this.paused || this.invalid(7, p)) return false;
     this.blocks.add(p);
@@ -371,9 +409,21 @@ export class Battle {
     return true;
   }
 
-  upgrade(t: Tower, level: number) {
+  canUpgrade(t: Tower) {
     const price = items[t.kind].upgrades[t.level];
-    if (this.end || this.paused || !price || this.gold < price || t.shots < threshold(t)) return;
+    return (
+      !this.end &&
+      !this.paused &&
+      !!price &&
+      this.towers.includes(t) &&
+      this.gold >= price &&
+      experience(t) >= threshold(t)
+    );
+  }
+
+  upgrade(t: Tower, level: number) {
+    if (!this.canUpgrade(t)) return;
+    const price = items[t.kind].upgrades[t.level];
     if (t.level === 0 ? level !== 1 : level !== 2 && level !== 3) return;
     this.gold -= price;
     t.level = level;
@@ -386,7 +436,7 @@ export class Battle {
     this.running = true;
     this.wait = this.spawned = 0;
     for (const kind of this.plan.bosses) this.spawn(kind);
-    this.spawnNext();
+    if (this.plan.escorts.length) this.spawnNext();
   }
 
   private spawnNext() {
@@ -398,11 +448,12 @@ export class Battle {
     const id = this.serial++;
     const entries = this.map.entries;
     const p = entries[(id % 2) * (entries.length / 2) + (Math.floor(id / 2) % (entries.length / 2))];
-    const max = Math.round(monsters[kind].hp * this.plan.scale);
+    const max = enemyHealth(kind, this.wave, this.plan.scale);
     // Alternate around the islands unless a roadblock forces the short route.
     const route = id % 3 === 0 && isFinite(this.detour[p]) ? this.detour : this.flow;
     this.mobs.push({
       id,
+      immune: this.wave === 40 || kind === 7 || kind === 9,
       kind,
       hp: max,
       max,
@@ -428,8 +479,6 @@ export class Battle {
       m.p = m.next;
       if (this.flow[m.p] === 0) {
         m.hp = 0;
-        this.lives--;
-        if (!this.lives) this.end = "lost";
         return;
       }
       const choices = adjacent(m.p).filter((n) => m.route[n] === m.route[m.p] - 1);
@@ -458,6 +507,46 @@ export class Battle {
       this.effects.push({ x: m.x, y: m.y, tx: xOf(bonus.p) + 1, ty: yOf(bonus.p) + 1, life: 0.35, kind: 6 });
   }
 
+  private fireShell(source: Tower, target: Enemy, x: number, y: number) {
+    const siege = source.level === 2;
+    const duration = 0.35 + Math.hypot(target.x - x, target.y - y) / 8;
+    // Predict the landing point along the actual road. A later freeze can spoil the shot.
+    const lead = { ...target };
+    for (let remaining = duration; remaining > 0 && lead.hp > 0; remaining -= 1 / 30) {
+      this.move(lead, Math.min(remaining, 1 / 30));
+    }
+    const scatter = this.random() > (siege ? 0.55 : 0.88) ? 2 : 0;
+    const angle = this.random() * Math.PI * 2;
+    this.shells.push({
+      source,
+      siege,
+      x,
+      y,
+      duration,
+      elapsed: 0,
+      tx: lead.x + scatter * Math.cos(angle),
+      ty: lead.y + scatter * Math.sin(angle),
+    });
+  }
+
+  private advanceShells(dt: number) {
+    this.shells = this.shells.filter((shell) => {
+      shell.elapsed += dt;
+      if (shell.elapsed < shell.duration) return true;
+      const { source, siege, tx, ty } = shell;
+      const ratios = siege ? [1, 0.75, 0.5, 0.25] : [0.75, 0.5, 0.25, 0.1];
+      for (const m of this.mobs) {
+        const d = Math.hypot(m.x - tx, m.y - ty);
+        if (d > blastRadius || m.hp <= 0) continue;
+        const ratio = ratios[monsters[m.kind].tier - 1];
+        const falloff = d <= 0.45 ? 1 : 0.5;
+        this.hit(source, m, m.max * ratio * falloff, 100);
+      }
+      this.effects.push({ x: tx, y: ty, tx, ty, kind: 2, life: 0.45 });
+      return false;
+    });
+  }
+
   private attack(t: Tower, dt: number) {
     if (t.kind > 4) return;
     t.cooldown = Math.max(0, t.cooldown - dt);
@@ -475,7 +564,7 @@ export class Battle {
         continue;
       }
       if (t.kind === 4) {
-        if (m.kind === 7 || m.kind === 9) continue;
+        if (m.immune) continue;
         const seconds = (m.exposure.get(t) ?? 0) + dt;
         m.exposure.set(t, seconds);
         if (seconds < 1) continue;
@@ -496,48 +585,38 @@ export class Battle {
       return;
     }
     const a = t.level === 2;
-    const miss = t.kind === 2 && this.random() > (a ? 0.55 : 0.88);
-    const { x: tx, y: ty } = target;
-    this.effects.push({
-      x,
-      y,
-      tx: tx + (miss ? 1.1 : 0),
-      ty,
-      life: 0.16,
-      kind: t.kind,
-      text: miss ? "MISS" : undefined,
-    });
-    if (miss) return;
     if (t.kind === 2) {
-      const ratio = (a ? [1, 0.75, 0.5, 0.25] : [0.75, 0.5, 0.25, 0.1])[monsters[target.kind].tier - 1];
-      this.hit(t, target, target.max * ratio, 100);
-    } else {
-      this.hit(t, target, damage, pierce);
-      if (t.kind === 0 && a) this.hit(t, target, damage, pierce);
-      if (t.kind === 0 && t.level === 3 && target.kind !== 7 && target.kind !== 9) target.slow = 2;
-      if (t.kind === 3 && a) {
-        for (let i = 0; i < 3; i++) {
-          const angle = ((i + this.random()) * Math.PI * 2) / 3;
-          const dx = Math.cos(angle),
-            dy = Math.sin(angle);
-          const victim = this.mobs.find(
-            (m) =>
-              m !== target &&
-              m.hp > 0 &&
-              Math.abs((m.x - tx) * dy - (m.y - ty) * dx) < 0.4 &&
-              (m.x - tx) * dx + (m.y - ty) * dy > 0 &&
-              Math.hypot(m.x - tx, m.y - ty) < 2.5,
-          );
-          if (victim) this.hit(t, victim, damage, pierce);
-          this.effects.push({
-            x: tx,
-            y: ty,
-            tx: victim?.x ?? tx + dx * 2.5,
-            ty: victim?.y ?? ty + dy * 2.5,
-            life: 0.16,
-            kind: 3,
-          });
-        }
+      this.fireShell(t, target, x, y);
+      return;
+    }
+    const { x: tx, y: ty } = target;
+    this.effects.push({ x, y, tx, ty, life: 0.16, kind: t.kind });
+    this.hit(t, target, damage, pierce);
+    if (t.kind === 0 && a) this.hit(t, target, damage, pierce);
+    if (t.kind === 0 && t.level === 3 && !target.immune) target.slow = 2;
+    if (t.kind === 3 && a) {
+      this.effects.push({ x: tx, y: ty, tx, ty, life: 0.32, kind: 8 });
+      for (let i = 0; i < 3; i++) {
+        const angle = ((i + this.random()) * Math.PI * 2) / 3;
+        const dx = Math.cos(angle),
+          dy = Math.sin(angle);
+        const victim = this.mobs.find(
+          (m) =>
+            m !== target &&
+            m.hp > 0 &&
+            Math.abs((m.x - tx) * dy - (m.y - ty) * dx) < 0.4 &&
+            (m.x - tx) * dx + (m.y - ty) * dy > 0 &&
+            Math.hypot(m.x - tx, m.y - ty) < 2.5,
+        );
+        if (victim) this.hit(t, victim, damage, pierce);
+        this.effects.push({
+          x: tx,
+          y: ty,
+          tx: victim?.x ?? tx + dx * 2.5,
+          ty: victim?.y ?? ty + dy * 2.5,
+          life: 0.22,
+          kind: 9,
+        });
       }
     }
   }
@@ -554,11 +633,16 @@ export class Battle {
     if (this.wait <= 0 && this.spawned < this.plan.escorts.length) this.spawnNext();
     for (const m of this.mobs) {
       this.move(m, dt);
-      if (this.end) return;
+      if (m.hp <= 0 && --this.lives === 0) {
+        this.end = "lost";
+        return;
+      }
     }
+    if (this.shells.length) this.advanceShells(dt);
     for (const t of this.towers) this.attack(t, dt);
     this.mobs = this.mobs.filter((m) => m.hp > 0);
     if (!this.mobs.length && this.spawned === this.plan.escorts.length) {
+      this.shells.length = 0;
       this.running = false;
       this.gold += income(this.wave);
       this.countdown = 4;

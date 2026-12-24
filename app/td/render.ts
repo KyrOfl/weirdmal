@@ -1,9 +1,69 @@
-import { Battle, size, stats, threshold, xOf, yOf, type Tower } from "./game";
+import { Battle, blastRadius, experience, size, stats, threshold, xOf, yOf, type Tower } from "./game";
 import { weapons, units, pixels, dimensions, type Sprite } from "./sprites";
 
 const tile = 48;
 const side = tile * size;
 const cache = new Map<Sprite, HTMLCanvasElement>();
+
+// The shadow tracks the ground while the shell rises and falls above it.
+function drawShell(c: CanvasRenderingContext2D, shell: Battle["shells"][number]) {
+  const { x, y, tx, ty, elapsed, duration } = shell;
+  const f = elapsed / duration;
+  const px = (x + (tx - x) * f) * tile;
+  const ground = (y + (ty - y) * f) * tile;
+  const lift = Math.min(120, duration * 65, Math.min(y, ty) * tile * 0.7);
+  const py = ground - lift * 4 * f * (1 - f);
+  c.fillStyle = "#03051990";
+  c.beginPath();
+  c.ellipse(px, ground + 5, 11, 5, 0, 0, Math.PI * 2);
+  c.fill();
+  c.save();
+  c.translate(px, py);
+  c.rotate(Math.atan2((ty - y) * tile - lift * 4 * (1 - 2 * f), (tx - x) * tile));
+  c.fillStyle = "#ff712b";
+  c.fillRect(-21, -4, 16, 8);
+  c.fillStyle = "#ffe68d";
+  c.fillRect(-15, -3, 10, 6);
+  c.fillStyle = "#131426";
+  c.beginPath();
+  c.arc(0, 0, 9, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = "#ffb446";
+  c.lineWidth = 3;
+  c.stroke();
+  c.fillStyle = "#faf4cf";
+  c.fillRect(0, -6, 4, 4);
+  c.restore();
+}
+
+function impact(c: CanvasRenderingContext2D, x: number, y: number, life: number, plasma: boolean) {
+  const f = 1 - life / (plasma ? 0.32 : 0.45);
+  const radius = tile * (plasma ? 0.95 : blastRadius);
+  const r = radius * Math.sqrt(f);
+  c.save();
+  c.globalAlpha = 1 - f;
+  c.fillStyle = plasma ? "#77ebff" : "#ff792c";
+  c.strokeStyle = plasma ? "#d0fcff" : "#ffbc53";
+  c.lineWidth = 2 + 6 * (1 - f);
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.stroke();
+  c.globalAlpha *= 0.32;
+  c.fill();
+  c.globalAlpha = 1 - f;
+  for (let i = 0; i < 13; i++) {
+    const angle = i * 2.4;
+    const d = r * (0.65 + (i % 4) * 0.13);
+    const side = (plasma ? 8 : 13) * (1 - f);
+    c.fillStyle = i % 2 ? (plasma ? "#cf7fff" : "#ff6734") : plasma ? "#8ffbff" : "#ffe384";
+    c.fillRect(x + Math.cos(angle) * d - side / 2, y + Math.sin(angle) * d - side / 2, side, side);
+  }
+  c.fillStyle = plasma ? "#ffffff" : "#fff3ac";
+  const core = radius * 0.36 * (1 - f);
+  c.fillRect(x - core, y - core / 3, core * 2, (core * 2) / 3);
+  c.fillRect(x - core / 3, y - core, (core * 2) / 3, core * 2);
+  c.restore();
+}
 
 function spriteSheet(s: Sprite) {
   let art = cache.get(s);
@@ -149,7 +209,7 @@ export function painter(canvas: HTMLCanvasElement, b: Battle) {
       c.fillStyle = t.level === 3 ? "#ffab43" : "#55eaff";
       for (let j = 0; j < Math.min(2, t.level); j++) c.fillRect(x + 4 + j * 10, y + 39, 8, 6);
       if (
-        (t.kind < 5 && t.level < (t.kind === 4 ? 1 : 2) && t.shots >= threshold(t)) ||
+        (t.kind < 5 && t.level < (t.kind === 4 ? 1 : 2) && experience(t) >= threshold(t)) ||
         (t.kind === 5 && !b.blockWait && !b.running)
       ) {
         c.fillStyle = "#13252c";
@@ -205,13 +265,24 @@ export function painter(canvas: HTMLCanvasElement, b: Battle) {
       c.fillStyle = m.kind >= 7 ? "#ff6587" : "#8aff86";
       c.fillRect(x - h / 2 + 1, top + 1, ((h - 2) * m.hp) / m.max, 5);
     }
+    for (const shell of b.shells) drawShell(c, shell);
     for (const e of b.effects) {
       const x = e.x * tile,
         y = e.y * tile;
       c.globalAlpha = Math.min(1, e.life * 10);
       c.strokeStyle =
         ["#eeeaff", "#ff485e", "#ffd087", "#62fcff", "#5dbbff", "", "#ff6fb7"][e.kind] ?? "#fff";
-      if (e.kind === 4) {
+      if (e.kind === 2 || e.kind === 8) {
+        impact(c, x, y, e.life, e.kind === 8);
+      } else if (e.kind === 9) {
+        const f = 1 - (e.life / 0.22) ** 2;
+        const px = x + (e.tx * tile - x) * f;
+        const py = y + (e.ty * tile - y) * f;
+        c.fillStyle = "#6edcff";
+        c.fillRect(px - 5, py - 5, 10, 10);
+        c.fillStyle = "#fff";
+        c.fillRect(px - 3, py - 3, 6, 6);
+      } else if (e.kind === 4) {
         c.beginPath();
         c.arc(x, y, (1 - e.life / 0.48) * tile * e.tx, 0, Math.PI * 2);
         c.lineWidth = 6;

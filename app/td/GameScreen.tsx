@@ -12,7 +12,10 @@ import {
 import {
   Battle,
   cell,
+  enemyHealth,
   income,
+  refund,
+  experience,
   items,
   maps,
   monsters,
@@ -119,17 +122,24 @@ function Guide({ close }: { close: () => void }) {
       </p>
       <h3>Upgrade and adapt</h3>
       <p>
-        Select a tower marked <b>+</b> to upgrade after 12 shots, or 6 freeze pulses. A final specialization
-        takes 24 more shots, reduced by 3 for the first kill. Freeze has one upgrade.
+        Select a tower marked <b>+</b> and press <b>U</b> to upgrade. Each shot or pulse earns 1 XP. The first
+        upgrade costs 20 XP. Specialization needs 40 more XP, with a 3 XP bonus for the first kill. Press{" "}
+        <b>U</b> then <b>1</b> or <b>2</b> to pick a path. Freeze has one upgrade.
       </p>
       <p>
         BOB grants a permanent roadblock every three cleared waves, starting immediately. Use it between
-        waves. The Consumer adds 30% to kill rewards.
+        waves. The Consumer adds 30% to kill rewards. You can build one BOB, one Consumer and one Magnetic-X
+        Freeze at a time.
+      </p>
+      <p>
+        Select any tower or building to sell it for 60% of its cost, including upgrades. You can rebuild it
+        later. Selling BOB keeps its blocks and remaining cooldown.
       </p>
       <h3>Survive all 40 waves</h3>
       <p>
-        Bosses arrive on waves 10, 20 and 30. All three return on wave 40. The squid and dragon resist slowing
-        and freezing. Each cleared wave pays 100, 200, 350, then 0 gold in successive groups of ten.
+        Bosses arrive on waves 10, 20 and 30. The squid and dragon resist slows and freezes.
+        Wave 40 brings only the three bosses, each with 8× HP and immunity to slows and freezes.
+        Clearing waves 1–30 pays 100 gold each. In the last ten waves, only kills pay gold.
       </p>
       <p>
         Victory score = 600 × lives × gold ÷ game seconds. Timing begins on wave 1 and includes build breaks.
@@ -227,7 +237,19 @@ function Menu({ play }: { play: (i: number) => void }) {
   );
 }
 
-function Details({ b, t, change, block }: { b: Battle; t: Tower; change: () => void; block: () => void }) {
+function Details({
+  b,
+  t,
+  choosing,
+  upgrade,
+  block,
+}: {
+  b: Battle;
+  t: Tower;
+  choosing: boolean;
+  upgrade: (level: number) => void;
+  block: () => void;
+}) {
   const item = items[t.kind],
     price = item.upgrades[t.level];
   const need = threshold(t);
@@ -257,19 +279,23 @@ function Details({ b, t, change, block }: { b: Battle; t: Tower; change: () => v
           {price ? (
             <>
               <p>
-                {t.level ? "Specialize" : "Upgrade"} · {Math.min(t.shots, need)} / {need}{" "}
-                {t.kind === 4 ? "pulses" : "shots"} · <b>{price} gold</b>
+                {choosing ? "Pick a path" : t.level ? "Specialize" : "Upgrade"} ·{" "}
+                {Math.min(experience(t), need)} / {need} XP · <b>{price} gold</b>
+                {b.canUpgrade(t) && !choosing && (
+                  <>
+                    {" "}
+                    · <kbd>U</kbd>
+                  </>
+                )}
               </p>
               {(t.level ? [2, 3] : [1]).map((level) => (
                 <button
                   key={level}
                   className="upgrade"
-                  disabled={t.shots < need || b.gold < price}
-                  onClick={() => {
-                    b.upgrade(t, level);
-                    change();
-                  }}
+                  disabled={!b.canUpgrade(t)}
+                  onClick={() => upgrade(level)}
                 >
+                  {choosing && <kbd>{level - 1}</kbd>}
                   {item.paths[level - 1]}
                 </button>
               ))}
@@ -290,7 +316,7 @@ function Attributes({ kind, level }: { kind: number; level: number }) {
     <div className="attrs">
       <span>
         {kind === 2
-          ? "% HP"
+          ? "Splash"
           : kind === 4
             ? "Freeze"
             : damage + (kind === 0 && level === 2 ? " × 2" : "") + " DMG"}
@@ -306,6 +332,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   const [b, setBattle] = useState(() => new Battle(index));
   const [kind, pick] = useState(-1);
   const [selected, inspect] = useState<Tower>();
+  const [choosing, setChoosing] = useState(false);
   const [tab, setTab] = useState(0);
   const [hover, aim] = useState(-1);
   const [note, say] = useState("");
@@ -319,7 +346,13 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
     cursor.current = { kind, hover, selected };
   }, [kind, hover, selected]);
 
+  function upgrade(level: number) {
+    if (selected) b.upgrade(selected, level);
+    setChoosing(false);
+    change();
+  }
   function clear() {
+    setChoosing(false);
     pick(-1);
     inspect(undefined);
     say("");
@@ -328,7 +361,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   function choose(i: number) {
     clear();
     setTab(i >= 5 ? 1 : 0);
-    const existing = i >= 5 && b.towers.find((t) => t.kind === i);
+    const existing = b.uniqueTower(i);
     if (existing) inspect(existing);
     else pick(kind === i ? -1 : i);
   }
@@ -367,7 +400,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
     }
     const t = b.build(kind, p);
     clear();
-    if (kind === 5 && !b.running) pick(7);
+    if (kind === 5 && !b.running && !b.blockWait) pick(7);
     else inspect(t);
   }
 
@@ -418,7 +451,13 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
       if (b.end || b.paused || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
-      if (/^[1-7]$/.test(e.key)) choose(+e.key - 1);
+      if (e.key.toLowerCase() === "u" && selected && b.canUpgrade(selected)) {
+        if (selected.level === 0) upgrade(1);
+        else setChoosing(true);
+      } else if (choosing && (e.key === "1" || e.key === "2")) {
+        upgrade(Number(e.key) + 1);
+      } else if (choosing && e.key === "Escape") setChoosing(false);
+      else if (/^[1-7]$/.test(e.key)) choose(+e.key - 1);
       else if (e.key === "Escape") {
         if (kind !== -1 || selected) clear();
         else pause();
@@ -529,7 +568,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
           <div className="shop">
             {items.map((item, i) => {
               if (Number(i >= 5) !== tab) return null;
-              const built = i >= 5 && b.towers.find((t) => t.kind === i);
+              const built = b.uniqueTower(i);
               return (
                 <button
                   key={i}
@@ -554,20 +593,51 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
               </button>
             )}
             {selected ? (
-              <Details
-                t={selected}
-                b={b}
-                change={change}
-                block={() => {
-                  clear();
-                  pick(7);
-                }}
-              />
+              <>
+                <Details
+                  t={selected}
+                  b={b}
+                  choosing={choosing}
+                  upgrade={upgrade}
+                  block={() => {
+                    clear();
+                    pick(7);
+                  }}
+                />
+                <button
+                  className="sell"
+                  title="Refund 60% of the purchase price and paid upgrades"
+                  onClick={() => {
+                    b.sell(selected);
+                    clear();
+                  }}
+                >
+                  Sell · <b>+{refund(selected)} gold</b>
+                </button>
+              </>
             ) : kind >= 0 ? (
               <>
                 <h3>{kind === 7 ? "Place block" : items[kind].name}</h3>
                 <Attributes kind={kind} level={0} />
                 <p>{info}</p>
+              </>
+            ) : b.nextWave === 40 ? (
+              <>
+                <h3>Final wave · 3 bosses</h3>
+                <p>8× HP · Immune to slows and freezes</p>
+                {preview.bosses.map((k) => {
+                  const boss = b.mobs.find((m) => m.kind === k);
+                  const max = enemyHealth(k, b.nextWave, preview.scale);
+                  const hp = b.running ? Math.ceil(boss?.hp ?? 0) : max;
+                  return (
+                    <div className="boss" key={k}>
+                      <Pixel art={units[k]} width={25} />
+                      {monsters[k].name}
+                      <progress aria-label={monsters[k].name + " health"} value={hp} max={max} />
+                      {number(hp)}
+                    </div>
+                  );
+                })}
               </>
             ) : (
               <>

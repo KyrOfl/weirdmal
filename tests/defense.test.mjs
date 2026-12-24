@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Battle, cell, items, income, threshold, wavePlan, xOf, yOf } from "../app/td/game.ts";
+import {
+  Battle,
+  monsters,
+  stats,
+  experience,
+  refund,
+  cell,
+  items,
+  income,
+  threshold,
+  wavePlan,
+  xOf,
+  yOf,
+} from "../app/td/game.ts";
 
 function clearWave(game) {
   game.start();
@@ -11,15 +24,23 @@ function clearWave(game) {
 test("BOB uses one building, keeps earlier blocks and recharges after three clears", () => {
   const b = new Battle(0);
   assert.equal(b.placeBlock(cell(15, 1)), false);
+  assert.equal(b.build(5, 0), undefined);
+  b.gold = 2450;
   assert.ok(b.build(5, 0));
-  b.gold = 2000;
+  assert.equal(b.gold, 2000);
   assert.equal(b.build(5, cell(2, 0)), undefined);
   assert.equal(b.build(0, cell(1, 1)), undefined);
   assert.equal(b.placeBlock(b.map.entries[0]), false);
   assert.equal(b.placeBlock(b.map.exits[0]), false);
   assert.equal(b.placeBlock(cell(15, 1)), true);
   assert.equal(b.blockWait, 3);
+  b.sell(b.towers[0]);
+  assert.equal(b.gold, 2270);
   assert.equal(b.placeBlock(cell(16, 2)), false);
+  assert.ok(b.build(5, cell(2, 0)));
+  assert.equal(b.gold, 1820);
+  assert.equal(b.placeBlock(cell(16, 2)), false);
+  assert.equal(b.blocks.size, 1);
   for (let x = 6; x < 9; x++) b.build(3, cell(x, 5));
   clearWave(b);
   assert.equal(b.blockWait, 2);
@@ -58,8 +79,8 @@ test("one Consumer adds 30% to drops and leaves passive income unchanged", () =>
   b.build(3, cell(10, 5));
   const balance = b.gold;
   clearWave(b);
-  assert.equal(b.gold, balance + 8 * 26 + 100);
-  assert.deepEqual([1, 10, 11, 20, 21, 30, 31, 40].map(income), [100, 100, 200, 200, 350, 350, 0, 0]);
+  assert.equal(b.gold, balance + 7 * 13 + 100);
+  assert.deepEqual([1, 10, 11, 20, 21, 30, 31, 40].map(income), [100, 100, 100, 100, 100, 100, 0, 0]);
 });
 
 test("upgrades require shots, one kill discount and one specialization", () => {
@@ -67,25 +88,142 @@ test("upgrades require shots, one kill discount and one specialization", () => {
   const t = b.build(0, 0);
   b.upgrade(t, 1);
   assert.equal(t.level, 0);
-  t.shots = 12;
+  t.shots = 19;
+  assert.equal(b.canUpgrade(t), false);
+  t.shots = 20;
   b.upgrade(t, 1);
   assert.equal(t.shots, 0);
-  assert.equal(threshold(t), 24);
+  assert.equal(threshold(t), 40);
   t.kills = 4;
-  assert.equal(threshold(t), 21);
-  t.shots = 21;
+  assert.equal(experience(t), 3);
+  t.shots = 36;
+  assert.equal(b.canUpgrade(t), false);
+  t.shots = 37;
   b.upgrade(t, 3);
   b.upgrade(t, 2);
   assert.equal(t.level, 3);
   assert.equal(b.gold, 50);
 });
 
-test("boss waves have extra escorts and wave 40 starts all three bosses", () => {
-  for (const w of [10, 20, 30, 40]) {
+test("the first three boss waves have extra escorts", () => {
+  for (const w of [10, 20, 30]) {
     const plan = wavePlan(w);
     assert.ok(plan.escorts.length > wavePlan(w - 1).escorts.length);
-    assert.deepEqual(plan.bosses, w === 40 ? [7, 8, 9] : [6 + w / 10]);
+    assert.deepEqual(plan.bosses, [6 + w / 10]);
   }
+});
+
+test("the finale has only three empowered bosses immune to freeze and frost arrows", () => {
+  const b = new Battle(0);
+  b.gold = 2000;
+  const freezer = b.build(4, cell(14, 1));
+  const archer = b.build(0, cell(14, 2));
+  archer.level = 3;
+  b.wave = 39;
+  b.start();
+  assert.equal(b.plan.escorts.length, 0);
+  assert.deepEqual(b.mobs.map(m => m.kind), [7,8,9]);
+  for (const m of b.mobs) {
+    assert.equal(m.max, Math.round(monsters[m.kind].hp * b.plan.scale) * 8);
+    assert.equal(m.immune, true);
+  }
+  for (let i=0; i<120; i++) b.step(1/60);
+  assert.equal(freezer.shots, 0);
+  assert.ok(archer.shots > 0);
+  assert.equal(b.mobs.length, 3);
+  assert.ok(b.mobs.every(m => !m.freeze && !m.slow));
+});
+
+test("balance changes cover all enemies, waves and laser paths", () => {
+  assert.deepEqual(
+    monsters.map((m) => m.gold),
+    [10, 20, 15, 35, 35, 50, 50, 140, 140, 140],
+  );
+  for (let w = 1; w < 40; w++) {
+    const old = 7 + Math.floor(w * 1.35) + (w % 10 === 0 ? 8 : 0);
+    assert.ok([1, 2].includes(old - wavePlan(w).escorts.length));
+  }
+  assert.deepEqual(
+    [0, 1, 2, 3].map((level) => stats(1, level).damage),
+    [25, 35, 35, 70],
+  );
+});
+
+test("one of each limited structure at once, with replacements allowed", () => {
+  const b = new Battle(0);
+  b.gold = 10000;
+  for (const kind of [4, 5, 6]) {
+    const p = cell(2 * kind - 8, 0);
+    const t = b.build(kind, p);
+    assert.ok(t);
+    assert.equal(b.build(kind, cell(7, 0)), undefined);
+    b.sell(t);
+    assert.ok(b.build(kind, p));
+  }
+  assert.equal(b.towers.length, 3);
+});
+
+test("selling returns 60% of the total once for all levels and branches", () => {
+  for (const [kind, item] of items.entries()) {
+    const levels = kind < 4 ? [0, 1, 2, 3] : kind === 4 ? [0, 1] : [0];
+    for (const level of levels) {
+      const b = new Battle(0);
+      b.gold = 5000;
+      const t = b.build(kind, 0);
+      if (level) {
+        t.shots = 20;
+        b.upgrade(t, 1);
+      }
+      if (level > 1) {
+        t.shots = 40;
+        b.upgrade(t, level);
+      }
+      assert.equal(t.level, level);
+      const paid = item.cost + (level ? item.upgrades[0] : 0) + (level > 1 ? item.upgrades[1] : 0);
+      assert.equal(refund(t), paid * 0.6);
+      b.sell(t);
+      b.sell(t);
+      assert.equal(b.gold, 5000 - paid * 0.4);
+      assert.equal(b.towerAt(0), undefined);
+    }
+  }
+});
+
+test("cannon shells travel, pause, and splash only on landing", () => {
+  const b = new Battle(0);
+  b.build(2, cell(12, 1));
+  b.start();
+  const target = b.mobs[0];
+  target.freeze = 5;
+  const nearby = { ...target, x: target.x + 1, p: target.p + 1, next: target.p + 1 };
+  const distant = { ...target, x: target.x - 3, p: target.p - 3, next: target.p - 3, frac: 0 };
+  b.mobs.push(nearby, distant);
+  b.step(1 / 60);
+  assert.equal(b.shells.length, 1);
+  assert.equal(target.hp, target.max);
+  b.setPaused(true);
+  b.step(1 / 60);
+  assert.equal(b.shells[0].elapsed, 0);
+  b.setPaused(false);
+  for (let i = 0; i < 30; i++) b.step(1 / 60);
+  assert.equal(target.hp, target.max);
+  for (let i = 0; i < 30; i++) b.step(1 / 60);
+  assert.equal(target.hp, target.max * 0.25);
+  assert.equal(nearby.hp, nearby.max * 0.625);
+  assert.equal(distant.hp, distant.max);
+});
+
+test("Burst shows one main beam, one impact and three fragments", () => {
+  const b = new Battle(0);
+  b.gold = 1000;
+  const t = b.build(3, cell(12, 1));
+  t.level = 2;
+  b.start();
+  b.step(1 / 60);
+  assert.deepEqual(
+    b.effects.filter((e) => e.kind !== 7).map((e) => e.kind),
+    [3, 8, 9, 9, 9],
+  );
 });
 
 // Play without extra gold, using a fixed opening followed by range-based placement.
@@ -123,6 +261,12 @@ openings.forEach(([laser, archer], i) =>
       while (b.gold >= 100) {
         const k = mix[b.towers.length % mix.length];
         const spot = ranks[k].find(([p]) => !b.invalid(k, p));
+        if (b.uniqueTower(k)) {
+          const laserSlot = ranks[3].find(([p]) => !b.invalid(3, p));
+          if (!laserSlot) break;
+          b.build(3, laserSlot[0]);
+          continue;
+        }
         if (!spot) break;
         assert.ok(b.build(k, spot[0]));
       }
