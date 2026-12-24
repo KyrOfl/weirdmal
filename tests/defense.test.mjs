@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   Battle,
+  cannonDamageMultiplier,
   monsters,
   stats,
   experience,
@@ -318,6 +319,13 @@ test("cannon accuracy is 57.2% except for Siege at 35.75%", () => {
       assert.ok(Math.abs(scatter - (offset > 0 ? 2 : 0)) < 1e-8);
     }
   }
+});
+
+test("cannon splash deals half damage outside the center through the edge of the blast", () => {
+  assert.deepEqual(
+    [0, 0.45, 0.45001, 1, 1.5, 1.50001].map(cannonDamageMultiplier),
+    [1, 1, 0.5, 0.5, 0.5, 0],
+  );
 });
 
 test("cannon shells travel, pause, and splash only on landing", () => {

@@ -133,6 +133,13 @@ export const monsters = [
 
 const cannonAccuracy = 57.2;
 const siegeAccuracy = 35.75;
+export const blastRadius = 1.5;
+const blastCenter = 0.45;
+
+export function cannonDamageMultiplier(distance: number) {
+  if (distance > blastRadius) return 0;
+  return distance <= blastCenter ? 1 : 0.5;
+}
 
 export const items = [
   {
@@ -155,7 +162,7 @@ export const items = [
     name: "Long Range Cannon",
     cost: 300,
     range: 6,
-    info: `Slow splash shells deal 71.25 / 47.5 / 23.75% max HP by tier. Bosses take 8.55–9.025%. ${cannonAccuracy}% accuracy.`,
+    info: `Slow shells, ${cannonAccuracy}% accuracy. Center hits deal 71.25 / 47.5 / 23.75% max HP by tier or 8.55–9.025% to bosses. Full damage within ${blastCenter} tiles, half damage out to ${blastRadius} tiles.`,
     upgrades: [200, 400],
     paths: [
       "Cover the whole map",
@@ -251,7 +258,6 @@ export type Enemy = {
   exposure: Map<Tower, number>;
   route: number[];
 };
-export const blastRadius = 1.5;
 type Shell = {
   source: Tower;
   siege: boolean;
@@ -560,11 +566,10 @@ export class Battle {
       const { source, siege, tx, ty } = shell;
       const ratios = siege ? [1, 0.75, 0.5, 0.25] : [0.75, 0.5, 0.25, 0.1];
       for (const m of this.mobs) {
-        const d = Math.hypot(m.x - tx, m.y - ty);
-        if (d > blastRadius || m.hp <= 0) continue;
+        const falloff = cannonDamageMultiplier(Math.hypot(m.x - tx, m.y - ty));
+        if (!falloff || m.hp <= 0) continue;
         const monster = monsters[m.kind];
         const ratio = ratios[monster.tier - 1] * (1 - (monster.cannonResistance ?? 0));
-        const falloff = d <= 0.45 ? 1 : 0.5;
         this.hit(source, m, m.max * ratio * 0.95 * falloff, 100);
       }
       this.effects.push({ x: tx, y: ty, tx, ty, kind: 2, life: 0.45 });
