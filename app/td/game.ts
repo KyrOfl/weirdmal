@@ -109,6 +109,9 @@ export const maps = [
   ]),
 ];
 
+// Void Bend has a single tower pad inside the turn, surrounded by road.
+maps[2].road.delete(cell(6, 13));
+
 export type Sector = (typeof maps)[number];
 
 export const monsters = [

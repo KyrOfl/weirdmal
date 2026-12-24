@@ -21,6 +21,19 @@ function clearWave(game) {
   assert.ok(!game.running || game.end, "wave must terminate");
 }
 
+test("Void Bend has a single buildable tile inside the turn, separate from enemy paths", () => {
+  const b = new Battle(2);
+  const pad = cell(6, 13);
+  for (let x = 5; x <= 7; x++) {
+    for (let y = 12; y <= 14; y++) {
+      assert.equal(b.map.road.has(cell(x, y)), cell(x, y) !== pad);
+    }
+  }
+  assert.ok(b.build(1, pad));
+  assert.equal(b.flow[pad], Infinity);
+  assert.ok(b.map.entries.every((p) => Number.isFinite(b.flow[p])));
+});
+
 test("BOB uses one building, keeps earlier blocks and recharges after three clears", () => {
   const b = new Battle(0);
   assert.equal(b.placeBlock(cell(15, 1)), false);
