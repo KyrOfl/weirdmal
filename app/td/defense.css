@@ -206,6 +206,10 @@
   background: url("/defense/maps.webp") no-repeat center 40% / 300% auto;
   transition: transform 0.35s;
 }
+.td .sector:nth-child(2) .scene {
+  background-image: url("/defense/ember-rift.webp");
+  background-size: 100% auto;
+}
 .td .sector:hover .scene {
   transform: scale(1.045);
 }
