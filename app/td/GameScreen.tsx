@@ -13,7 +13,7 @@ import {
   Battle,
   cell,
   enemyHealth,
-  income,
+  killReward,
   refund,
   experience,
   items,
@@ -114,7 +114,8 @@ function Guide({ close }: { close: () => void }) {
       <h3>Build your defense</h3>
       <p>
         Choose a tower with <b>1–5</b> or a building with <b>6–7</b>. Place it on empty ground near the
-        glowing road. On touchscreens, tap once to preview and again to confirm.
+        glowing road. Towers 1–4 stay selected for repeat builds. Press <b>Esc</b> or right-click to stop.
+        On touchscreens, tap once to preview and again to confirm.
       </p>
       <p>
         Start with three archers or a laser and an archer. Cover both routes on Ember Rift. Press <b>Space</b>{" "}
@@ -123,12 +124,12 @@ function Guide({ close }: { close: () => void }) {
       <h3>Upgrade and adapt</h3>
       <p>
         Select a tower marked <b>+</b> and press <b>U</b> to upgrade. Each shot or pulse earns 1 XP. The first
-        upgrade costs 20 XP. Specialization needs 40 more XP, with a 3 XP bonus for the first kill. Press{" "}
+        upgrade needs 25 XP. Specialization needs 50 more XP, with a 3 XP bonus for the first kill. Press{" "}
         <b>U</b> then <b>1</b> or <b>2</b> to pick a path. Freeze has one upgrade.
       </p>
       <p>
-        BOB grants a permanent roadblock every three cleared waves, starting immediately. Use it between
-        waves. The Consumer adds 30% to kill rewards. You can build one BOB, one Consumer and one Magnetic-X
+        BOB grants a permanent roadblock every three cleared waves, starting immediately. Press <b>B</b> between
+        waves to place a block. You can build on top of it. The Consumer adds 30% to kill rewards. You can build one BOB, one Consumer and one Magnetic-X
         Freeze at a time.
       </p>
       <p>
@@ -139,7 +140,7 @@ function Guide({ close }: { close: () => void }) {
       <p>
         Bosses arrive on waves 10, 20 and 30. The squid and dragon resist slows and freezes.
         Wave 40 brings only the three bosses, each with 8× HP and immunity to slows and freezes.
-        Clearing waves 1–30 pays 100 gold each. In the last ten waves, only kills pay gold.
+        Only kills earn gold. From wave 11, each enemy drops 5 less gold before the Consumer bonus.
       </p>
       <p>
         Victory score = 600 × lives × gold ÷ game seconds. Timing begins on wave 1 and includes build breaks.
@@ -242,18 +243,15 @@ function Details({
   t,
   choosing,
   upgrade,
-  block,
 }: {
   b: Battle;
   t: Tower;
   choosing: boolean;
   upgrade: (level: number) => void;
-  block: () => void;
 }) {
   const item = items[t.kind],
     price = item.upgrades[t.level];
   const need = threshold(t);
-  const wait = b.blockWait;
   return (
     <div className="details">
       <div className="row">
@@ -261,16 +259,7 @@ function Details({
         <h3>{item.name}</h3>
       </div>
       {t.kind === 5 ? (
-        <>
-          <p>{b.blocks.size} placed · Permanent blocks</p>
-          <button className="upgrade" disabled={!!wait || b.running} onClick={block}>
-            {wait
-              ? "Recharging · " + wait + " wave" + (wait === 1 ? "" : "s")
-              : b.running
-                ? "Available after wave"
-                : "Place block"}
-          </button>
-        </>
+        <p>{b.blocks.size} permanent blocks · Build towers on top.</p>
       ) : t.kind === 6 ? (
         <p>Active · +30% gold on all kills</p>
       ) : (
@@ -341,10 +330,12 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   const [best, setBest] = useState(() => readBest(index));
   const [, change] = useReducer((v) => v + 1, 0);
   const surface = useRef<HTMLCanvasElement>(null);
-  const cursor = useRef({ kind, hover, selected });
+  const inspecting = kind >= 0 && kind < 4 && hover >= 0 && b.towerAt(hover);
+  const previewKind = inspecting ? -1 : kind;
+  const cursor = useRef({ kind: previewKind, hover, selected });
   useEffect(() => {
-    cursor.current = { kind, hover, selected };
-  }, [kind, hover, selected]);
+    cursor.current = { kind: previewKind, hover, selected };
+  }, [previewKind, hover, selected]);
 
   function upgrade(level: number) {
     if (selected) b.upgrade(selected, level);
@@ -365,6 +356,11 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
     if (existing) inspect(existing);
     else pick(kind === i ? -1 : i);
   }
+  function toggleBlock() {
+    if (!b.uniqueTower(5) || b.running || b.blockWait) return;
+    clear();
+    if (kind !== 7) pick(7);
+  }
   function pause() {
     b.setPaused(!b.paused);
     change();
@@ -377,12 +373,12 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   }
   function place(p: number) {
     if (b.end || b.paused || p < 0) return;
-    if (kind === -1) {
-      const t = b.towerAt(p);
+    const occupant = b.towerAt(p);
+    if (kind === -1 || (kind < 4 && occupant)) {
       clear();
-      if (t) {
-        inspect(t);
-        setTab(t.kind >= 5 ? 1 : 0);
+      if (occupant) {
+        inspect(occupant);
+        setTab(occupant.kind >= 5 ? 1 : 0);
       }
       return;
     }
@@ -399,6 +395,12 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
       return;
     }
     const t = b.build(kind, p);
+    if (t && kind < 4) {
+      say("");
+      aim(p);
+      change();
+      return;
+    }
     clear();
     if (kind === 5 && !b.running && !b.blockWait) pick(7);
     else inspect(t);
@@ -451,7 +453,8 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
       if (b.end || b.paused || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.key.toLowerCase() === "u" && selected && b.canUpgrade(selected)) {
+      if (e.key.toLowerCase() === "b") toggleBlock();
+      else if (e.key.toLowerCase() === "u" && selected && b.canUpgrade(selected)) {
         if (selected.level === 0) upgrade(1);
         else setChoosing(true);
       } else if (choosing && (e.key === "1" || e.key === "2")) {
@@ -494,8 +497,14 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   }
   const preview = wavePlan(b.nextWave);
   const info =
-    kind === 7 ? "Choose a road tile to place a permanent block." : kind >= 0 ? items[kind].info : "";
-  const invalid = hover >= 0 && kind >= 0 ? b.invalid(kind, hover) : "";
+    kind === 7 ? "Choose a road tile. You can build on the block." : kind >= 0 ? items[kind].info : "";
+  const invalid = hover >= 0 && previewKind >= 0 ? b.invalid(previewKind, hover) : "";
+  const consumer = !!b.uniqueTower(6);
+  const drops = [...new Set([...preview.bosses, ...preview.escorts])].map((k) =>
+    killReward(k, b.nextWave, consumer),
+  );
+  const low = Math.min(...drops);
+  const high = Math.max(...drops);
   const won = b.end === "won";
   return (
     <div className="arena" style={accent(index)}>
@@ -538,7 +547,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
             onPointerUp={(e) => {
               if (e.button !== 0) return;
               const p = locate(e);
-              if (e.pointerType !== "mouse" && kind >= 0 && hover !== p) {
+              if (e.pointerType !== "mouse" && kind >= 0 && hover !== p && !(kind < 4 && b.towerAt(p))) {
                 aim(p);
                 say("Tap again to confirm");
               } else place(p);
@@ -586,6 +595,25 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
               );
             })}
           </div>
+          {b.uniqueTower(5) && (
+            <button
+              className="block-ability"
+              aria-pressed={kind === 7}
+              disabled={b.running || b.blockWait > 0}
+              onClick={toggleBlock}
+            >
+              <kbd>B</kbd>
+              <Pixel art={weapons[7]} width={22} />
+              BOB
+              <span>
+                {b.blockWait
+                  ? b.blockWait + (b.blockWait === 1 ? " wave left" : " waves left")
+                  : b.running
+                    ? "After this wave"
+                    : kind === 7 ? "Cancel block" : "Place block"}
+              </span>
+            </button>
+          )}
           <div className="context">
             {(selected || kind >= 0) && (
               <button className="cancel" aria-label="Cancel selection" onClick={clear}>
@@ -594,16 +622,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
             )}
             {selected ? (
               <>
-                <Details
-                  t={selected}
-                  b={b}
-                  choosing={choosing}
-                  upgrade={upgrade}
-                  block={() => {
-                    clear();
-                    pick(7);
-                  }}
-                />
+                <Details t={selected} b={b} choosing={choosing} upgrade={upgrade} />
                 <button
                   className="sell"
                   title="Refund 60% of the purchase price and paid upgrades"
@@ -620,6 +639,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
                 <h3>{kind === 7 ? "Place block" : items[kind].name}</h3>
                 <Attributes kind={kind} level={0} />
                 <p>{info}</p>
+                {kind < 4 && <p>Repeat build · Esc or right-click to cancel</p>}
               </>
             ) : b.nextWave === 40 ? (
               <>
@@ -657,7 +677,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
                     ? "Build beside the road. Stop enemies before they reach the green exit."
                     : preview.bosses.length
                       ? "Boss wave · " + preview.bosses.map((k) => monsters[k].name).join(", ")
-                      : "Wave reward · " + income(b.nextWave) + " gold"}
+                      : "Gold per kill · " + (low === high ? low : low + "–" + high)}
                 </p>
               </>
             )}

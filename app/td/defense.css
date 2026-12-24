@@ -502,6 +502,20 @@
   background: #432030;
   border-color: #ff8296;
 }
+.td .block-ability {
+  justify-content: flex-start;
+  padding: 4px 10px;
+  min-height: 36px;
+  font-size: 14px;
+}
+.td .block-ability:enabled {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.td .block-ability span {
+  margin-left: auto;
+}
+.td .block-ability kbd,
 .td .context kbd {
   font: 700 13px monospace;
   color: var(--accent);

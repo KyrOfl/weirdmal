@@ -8,7 +8,7 @@ import {
   refund,
   cell,
   items,
-  income,
+  killReward,
   threshold,
   wavePlan,
   xOf,
@@ -83,7 +83,7 @@ test("pause freezes combat and the third leak ends play", () => {
   assert.equal(b.score, 0);
 });
 
-test("one Consumer adds 30% to drops and leaves passive income unchanged", () => {
+test("one Consumer adds 30% to drops with no wave income", () => {
   const b = new Battle(0);
   b.gold = 2200;
   assert.ok(b.build(6, 0));
@@ -92,8 +92,33 @@ test("one Consumer adds 30% to drops and leaves passive income unchanged", () =>
   b.build(3, cell(10, 5));
   const balance = b.gold;
   clearWave(b);
-  assert.equal(b.gold, balance + 7 * 13 + 100);
-  assert.deepEqual([1, 10, 11, 20, 21, 30, 31, 40].map(income), [100, 100, 100, 100, 100, 100, 0, 0]);
+  assert.equal(b.gold, balance + 7 * 13);
+});
+
+test("wave 11 reduces every drop before the Consumer bonus", () => {
+  monsters.forEach((monster, kind) => {
+    assert.equal(killReward(kind, 10, false), monster.gold);
+    assert.equal(killReward(kind, 11, false), monster.gold - 5);
+    assert.equal(killReward(kind, 40, true), (monster.gold - 5) * 1.3);
+  });
+});
+
+test("BOB blocks support towers while keeping their roads closed", () => {
+  const b = new Battle(0);
+  b.gold = 2000;
+  const bob = b.build(5, 0);
+  const p = cell(15, 1);
+  assert.equal(b.build(0, p), undefined);
+  assert.ok(b.placeBlock(p));
+  const tower = b.build(0, p);
+  assert.ok(tower);
+  assert.equal(b.towerAt(p), tower);
+  assert.equal(b.build(0, p), undefined);
+  b.sell(bob);
+  assert.equal(b.towerAt(p), tower);
+  b.sell(tower);
+  assert.equal(b.flow[p], Infinity);
+  assert.ok(b.build(1, p));
 });
 
 test("upgrades require shots, one kill discount and one specialization", () => {
@@ -101,17 +126,17 @@ test("upgrades require shots, one kill discount and one specialization", () => {
   const t = b.build(0, 0);
   b.upgrade(t, 1);
   assert.equal(t.level, 0);
-  t.shots = 19;
+  t.shots = 24;
   assert.equal(b.canUpgrade(t), false);
-  t.shots = 20;
+  t.shots = 25;
   b.upgrade(t, 1);
   assert.equal(t.shots, 0);
-  assert.equal(threshold(t), 40);
+  assert.equal(threshold(t), 50);
   t.kills = 4;
   assert.equal(experience(t), 3);
-  t.shots = 36;
+  t.shots = 46;
   assert.equal(b.canUpgrade(t), false);
-  t.shots = 37;
+  t.shots = 47;
   b.upgrade(t, 3);
   b.upgrade(t, 2);
   assert.equal(t.level, 3);
@@ -160,6 +185,9 @@ test("balance changes cover all enemies, waves and laser paths", () => {
     [0, 1, 2, 3].map((level) => stats(1, level).damage),
     [25, 35, 35, 70],
   );
+  assert.deepEqual([0, 1, 2, 3].map((level) => stats(0, level).damage), [30, 45, 45, 55]);
+  assert.deepEqual([0, 1, 2, 3].map((level) => stats(3, level).damage), [50, 75, 155, 105]);
+  assert.deepEqual(monsters.slice(7).map((boss) => boss.hp), [1500, 2250, 3250]);
 });
 
 test("one of each limited structure at once, with replacements allowed", () => {
@@ -184,11 +212,11 @@ test("selling returns 60% of the total once for all levels and branches", () => 
       b.gold = 5000;
       const t = b.build(kind, 0);
       if (level) {
-        t.shots = 20;
+        t.shots = 25;
         b.upgrade(t, 1);
       }
       if (level > 1) {
-        t.shots = 40;
+        t.shots = 50;
         b.upgrade(t, level);
       }
       assert.equal(t.level, level);
@@ -221,8 +249,8 @@ test("cannon shells travel, pause, and splash only on landing", () => {
   for (let i = 0; i < 30; i++) b.step(1 / 60);
   assert.equal(target.hp, target.max);
   for (let i = 0; i < 30; i++) b.step(1 / 60);
-  assert.equal(target.hp, target.max * 0.25);
-  assert.equal(nearby.hp, nearby.max * 0.625);
+  assert.equal(target.hp, target.max - target.max * 0.75 * 0.95);
+  assert.equal(nearby.hp, nearby.max - nearby.max * 0.75 * 0.95 * 0.5);
   assert.equal(distant.hp, distant.max);
 });
 

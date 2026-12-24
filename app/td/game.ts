@@ -122,9 +122,9 @@ export const monsters = [
   { name: "Armored Elf", hp: 100, armor: 25, speed: 3, gold: 35, tier: 2 },
   { name: "Giant", hp: 450, armor: 50, speed: 1.35, gold: 50, tier: 3 },
   { name: "Fast Giant", hp: 400, armor: 30, speed: 2, gold: 50, tier: 3 },
-  { name: "Squid", hp: 1000, armor: 50, speed: 2, gold: 140, tier: 4 },
-  { name: "Big Giant", hp: 1250, armor: 50, speed: 2, gold: 140, tier: 4 },
-  { name: "Dragon", hp: 1750, armor: 65, speed: 2, gold: 140, tier: 4 },
+  { name: "Squid", hp: 1500, armor: 50, speed: 2, gold: 140, tier: 4 },
+  { name: "Big Giant", hp: 2250, armor: 50, speed: 2, gold: 140, tier: 4 },
+  { name: "Dragon", hp: 3250, armor: 65, speed: 2, gold: 140, tier: 4 },
 ];
 
 export const items = [
@@ -148,11 +148,11 @@ export const items = [
     name: "Long Range Cannon",
     cost: 300,
     range: 6,
-    info: "Slow shells deal 75 / 50 / 25 / 10% max HP by tier, with splash damage. Can miss.",
+    info: "Slow shells deal 71.25 / 47.5 / 23.75 / 9.5% max HP by tier, with splash damage. Can miss.",
     upgrades: [100, 200],
     paths: [
       "Cover the whole map",
-      "Siege · 100 / 75 / 50 / 25% HP, 55% accuracy",
+      "Siege · 95 / 71.25 / 47.5 / 23.75% HP, 55% accuracy",
       "Barrage · Double fire rate",
     ],
   },
@@ -164,8 +164,8 @@ export const items = [
     upgrades: [150, 250],
     paths: [
       "+25 damage and faster fire",
-      "Burst · 160 damage, regular speed, 3 impact fragments",
-      "Phase · 110 damage, 100% pierce",
+      "Burst · 155 damage, regular speed, 3 impact fragments",
+      "Phase · 105 damage, 100% pierce",
     ],
   },
   {
@@ -180,7 +180,7 @@ export const items = [
     name: "BOB",
     cost: 450,
     range: 0,
-    info: "2 × 2 building. Add a permanent roadblock between waves. Recharges every 3 cleared waves. Limit one.",
+    info: "2 × 2 building. Place a buildable roadblock between waves. Recharges every 3 cleared waves. Limit one.",
     upgrades: [],
     paths: [],
   },
@@ -214,7 +214,7 @@ export function stats(kind: number, level: number) {
     b = level === 3;
   return {
     range: kind === 2 && level ? 30 : items[kind].range,
-    damage: [b ? 55 : level ? 45 : 30, b ? 70 : level ? 35 : 25, 0, a ? 160 : b ? 110 : level ? 80 : 55, 0][
+    damage: [b ? 55 : level ? 45 : 30, b ? 70 : level ? 35 : 25, 0, a ? 155 : b ? 105 : level ? 75 : 50, 0][
       kind
     ],
     pierce: [0, b ? 45 : 30, 100, b ? 100 : 50, 0][kind],
@@ -222,7 +222,7 @@ export function stats(kind: number, level: number) {
   };
 }
 export function threshold(t: Tower) {
-  return t.level ? 40 : 20;
+  return t.level ? 50 : 25;
 }
 export function experience(t: Tower) {
   return t.shots + (t.level === 1 && t.kills > 0 ? 3 : 0);
@@ -285,7 +285,8 @@ export function wavePlan(w: number) {
   return { bosses, escorts, interval: Math.max(0.25, 0.91 - w * 0.025), scale: 1 + (w - 1) ** 2 / 230 };
 }
 
-export const income = (w: number) => (w <= 30 ? 100 : 0);
+export const killReward = (kind: number, wave: number, consumer: boolean) =>
+  (monsters[kind].gold - (wave > 10 ? 5 : 0)) * (consumer ? 1.3 : 1);
 export const enemyHealth = (kind: number, wave: number, scale: number) =>
   Math.round(monsters[kind].hp * scale) * (wave === 40 ? 8 : 1);
 const adjacent = (p: number) => [p + 1, p + size, p - size, p - 1].filter((n) => distance(p, n) === 1);
@@ -360,7 +361,6 @@ export class Battle {
   }
 
   towerAt(p: number) {
-    if (this.blocks.has(p)) return this.towers.find((t) => t.kind === 5);
     return this.towers.find((t) => footprint(t.kind, t.p).includes(p));
   }
 
@@ -376,14 +376,15 @@ export class Battle {
       if (this.blockWait) return "BOB is recharging";
       if (!this.map.road.has(p) || this.map.entries.includes(p) || this.map.exits.includes(p))
         return "Choose a road tile away from the gates";
-      if (this.towerAt(p)) return "Tile occupied";
+      if (this.blocks.has(p) || this.towerAt(p)) return "Tile occupied";
       const flow = this.routes(p);
       if (this.map.entries.some((n) => !isFinite(flow[n]))) return "Leave a route from every entrance";
       return "";
     }
     if (this.uniqueTower(kind)) return "One " + items[kind].name + " at a time";
     if (kind >= 5 && (xOf(p) >= size - 1 || yOf(p) >= size - 1)) return "Needs a 2 × 2 space";
-    if (footprint(kind, p).some((n) => this.map.road.has(n) || this.towerAt(n))) return "Choose empty ground";
+    if (footprint(kind, p).some((n) => (this.map.road.has(n) && !this.blocks.has(n)) || this.towerAt(n)))
+      return "Choose empty ground or a BOB block";
     return this.gold < items[kind].cost ? "Not enough gold" : "";
   }
 
@@ -501,7 +502,7 @@ export class Battle {
     m.hp -= damage * (1 - (monsters[m.kind].armor * (100 - pierce)) / 10000);
     if (m.hp > 0) return;
     const bonus = this.towers.find((tower) => tower.kind === 6);
-    const reward = monsters[m.kind].gold * (bonus ? 1.3 : 1);
+    const reward = killReward(m.kind, this.wave, !!bonus);
     this.gold = Math.round((this.gold + reward) * 10) / 10;
     t.kills++;
     this.kills++;
@@ -543,7 +544,7 @@ export class Battle {
         if (d > blastRadius || m.hp <= 0) continue;
         const ratio = ratios[monsters[m.kind].tier - 1];
         const falloff = d <= 0.45 ? 1 : 0.5;
-        this.hit(source, m, m.max * ratio * falloff, 100);
+        this.hit(source, m, m.max * ratio * 0.95 * falloff, 100);
       }
       this.effects.push({ x: tx, y: ty, tx, ty, kind: 2, life: 0.45 });
       return false;
@@ -647,7 +648,6 @@ export class Battle {
     if (!this.mobs.length && this.spawned === this.plan.escorts.length) {
       this.shells.length = 0;
       this.running = false;
-      this.gold += income(this.wave);
       this.countdown = 4;
       if (this.wave === 40) this.end = "won";
     }
