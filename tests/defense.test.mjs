@@ -303,6 +303,23 @@ test("selling returns 60% of the total once for all levels and branches", () => 
   }
 });
 
+test("cannon accuracy is 57.2% except for Siege at 35.75%", () => {
+  for (const [level, accuracy] of [0.572, 0.572, 0.3575, 0.572].entries()) {
+    for (const offset of [-0.00001, 0.00001]) {
+      const b = new Battle(0);
+      b.build(2, cell(12, 1)).level = level;
+      b.random = () => accuracy + offset;
+      b.start();
+      const target = b.mobs[0];
+      target.freeze = 5;
+      b.step(1 / 60);
+      const shell = b.shells[0];
+      const scatter = Math.hypot(shell.tx - target.x, shell.ty - target.y);
+      assert.ok(Math.abs(scatter - (offset > 0 ? 2 : 0)) < 1e-8);
+    }
+  }
+});
+
 test("cannon shells travel, pause, and splash only on landing", () => {
   const b = new Battle(0);
   b.build(2, cell(12, 1));
@@ -390,7 +407,7 @@ openings.forEach(([laser, archer], i) =>
         .sort((a, b) => b[1] - a[1]),
     );
     // Invest in an early cannon to soften the faster giants on Void Bend.
-    const mix = [1, 0, 1, 2, 3, 2, 3, 4, 3, 3, 3, 2, 3, 3];
+    const mix = [1, 0, 1, 2, 3, 2, 3, 4, 2, 3, 3, 2, 3, 3];
     while (!b.end) {
       for (const t of b.towers) b.upgrade(t, t.level ? 3 : 1);
       while (b.gold >= 100) {

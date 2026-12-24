@@ -131,6 +131,9 @@ export const monsters = [
   { name: "Dragon", hp: 4000, armor: 75, speed: normalSpeed, gold: 140, tier: 4, cannonResistance: 0.10 },
 ];
 
+const cannonAccuracy = 57.2;
+const siegeAccuracy = 35.75;
+
 export const items = [
   {
     name: "Archer Tower",
@@ -152,12 +155,12 @@ export const items = [
     name: "Long Range Cannon",
     cost: 300,
     range: 6,
-    info: "Slow splash shells deal 71.25 / 47.5 / 23.75% max HP by tier. Bosses take 8.55–9.025%. Can miss.",
+    info: `Slow splash shells deal 71.25 / 47.5 / 23.75% max HP by tier. Bosses take 8.55–9.025%. ${cannonAccuracy}% accuracy.`,
     upgrades: [200, 400],
     paths: [
       "Cover the whole map",
-      "Siege · 95 / 71.25 / 47.5% HP, ~21–23% vs bosses, 55% accuracy",
-      "Barrage · Double fire rate",
+      `Siege · 95 / 71.25 / 47.5% HP, ~21–23% vs bosses, ${siegeAccuracy}% accuracy`,
+      `Barrage · Double fire rate, ${cannonAccuracy}% accuracy`,
     ],
   },
   {
@@ -535,7 +538,8 @@ export class Battle {
     for (let remaining = duration; remaining > 0 && lead.hp > 0; remaining -= 1 / 30) {
       this.move(lead, Math.min(remaining, 1 / 30));
     }
-    const scatter = this.random() > (siege ? 0.55 : 0.88) ? 2 : 0;
+    const accuracy = siege ? siegeAccuracy : cannonAccuracy;
+    const scatter = this.random() * 100 > accuracy ? 2 : 0;
     const angle = this.random() * Math.PI * 2;
     this.shells.push({
       source,
