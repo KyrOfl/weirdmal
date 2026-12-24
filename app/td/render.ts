@@ -5,6 +5,42 @@ const tile = 48;
 const side = tile * size;
 const cache = new Map<Sprite, HTMLCanvasElement>();
 
+function drawArrow(c: CanvasRenderingContext2D, x: number, y: number, tx: number, ty: number, life: number) {
+  const dx = tx - x, dy = ty - y;
+  // Bend perpendicular to the shot so vertical arrows also follow a shallow arc.
+  const bend = dx < 0 ? 0.1 : -0.1;
+  const bx = -dy * bend, by = dx * bend;
+  const t = Math.min(1, (0.16 - life) / 0.11);
+  const arc = 4 * t * (1 - t);
+  const px = x + dx * t + bx * arc, py = y + dy * t + by * arc;
+  c.save();
+  const trail = c.createLinearGradient(x, y, tx, ty);
+  trail.addColorStop(0, "#367aff20");
+  trail.addColorStop(1, "#51baff");
+  c.strokeStyle = trail;
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(x, y);
+  c.quadraticCurveTo(x + (dx / 2 + 2 * bx) * t, y + (dy / 2 + 2 * by) * t, px, py);
+  c.stroke();
+
+  // Keep the tip aligned with the tangent as the arrow descends.
+  const slope = 4 * (1 - 2 * t);
+  c.translate(px, py);
+  c.rotate(Math.atan2(dy + by * slope, dx + bx * slope));
+  c.fillStyle = "#328aff";
+  c.fillRect(-21, -2, 15, 4);
+  c.fillStyle = "#a4e4ff";
+  c.fillRect(-17, -1, 13, 2);
+  c.beginPath();
+  c.moveTo(2, 0);
+  c.lineTo(-9, -6);
+  c.lineTo(-6, 0);
+  c.lineTo(-9, 6);
+  c.fill();
+  c.restore();
+}
+
 // The shadow tracks the ground while the shell rises and falls above it.
 function drawShell(c: CanvasRenderingContext2D, shell: Battle["shells"][number]) {
   const { x, y, tx, ty, elapsed, duration } = shell;
@@ -270,9 +306,9 @@ export function painter(canvas: HTMLCanvasElement, b: Battle) {
       const x = e.x * tile,
         y = e.y * tile;
       c.globalAlpha = Math.min(1, e.life * 10);
-      c.strokeStyle =
-        ["#eeeaff", "#ff485e", "#ffd087", "#62fcff", "#5dbbff", "", "#ff6fb7"][e.kind] ?? "#fff";
-      if (e.kind === 2 || e.kind === 8) {
+      if (e.kind === 0) {
+        drawArrow(c, x, y, e.tx * tile, e.ty * tile, e.life);
+      } else if (e.kind === 2 || e.kind === 8) {
         impact(c, x, y, e.life, e.kind === 8);
       } else if (e.kind === 9) {
         const f = 1 - (e.life / 0.22) ** 2;
@@ -283,6 +319,7 @@ export function painter(canvas: HTMLCanvasElement, b: Battle) {
         c.fillStyle = "#fff";
         c.fillRect(px - 3, py - 3, 6, 6);
       } else if (e.kind === 4) {
+        c.strokeStyle = "#5dbbff";
         c.beginPath();
         c.arc(x, y, (1 - e.life / 0.48) * tile * e.tx, 0, Math.PI * 2);
         c.lineWidth = 6;
@@ -292,7 +329,8 @@ export function painter(canvas: HTMLCanvasElement, b: Battle) {
         c.fillStyle = "#ff74c8";
         c.fillRect(x * t + e.tx * tile * (1 - t), y * t + e.ty * tile * (1 - t), 9, 9);
       } else if (e.kind !== 7) {
-        c.lineWidth = e.kind === 0 ? 2 : 4;
+        c.strokeStyle = e.kind === 1 ? "#ff485e" : "#62fcff";
+        c.lineWidth = 4;
         c.beginPath();
         c.moveTo(x, y);
         c.lineTo(e.tx * tile, e.ty * tile);
