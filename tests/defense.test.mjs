@@ -95,11 +95,13 @@ test("one Consumer adds 30% to drops with no wave income", () => {
   assert.equal(b.gold, balance + 7 * 13);
 });
 
-test("wave 11 reduces every drop before the Consumer bonus", () => {
+test("waves 11 and 21 reduce drops before the Consumer bonus", () => {
   monsters.forEach((monster, kind) => {
     assert.equal(killReward(kind, 10, false), monster.gold);
     assert.equal(killReward(kind, 11, false), monster.gold - 5);
-    assert.equal(killReward(kind, 40, true), (monster.gold - 5) * 1.3);
+    assert.equal(killReward(kind, 20, true), (monster.gold - 5) * 1.3);
+    assert.equal(killReward(kind, 21, false), monster.gold - 10);
+    assert.equal(killReward(kind, 40, true), (monster.gold - 10) * 1.3);
   });
 });
 
@@ -172,11 +174,28 @@ test("only elves are fast and a slow effect temporarily lowers movement by one t
   }
 });
 
-test("the first three boss waves have extra escorts", () => {
+test("the first three bosses arrive two seconds after the last escort, even on an empty road", () => {
   for (const w of [10, 20, 30]) {
     const plan = wavePlan(w);
     assert.ok(plan.escorts.length > wavePlan(w - 1).escorts.length);
     assert.deepEqual(plan.bosses, [6 + w / 10]);
+    const b = new Battle(0);
+    b.wave = w - 1;
+    b.start();
+    assert.equal(b.remaining, plan.escorts.length + 1);
+    const arrivals = [];
+    for (let i = 0; i < 60 * 30 && arrivals.length < plan.order.length; i++) {
+      for (const m of b.mobs) arrivals.push({ kind: m.kind, time: b.time });
+      b.mobs.length = 0;
+      if (arrivals.length === plan.escorts.length) {
+        assert.ok(b.running);
+        assert.equal(b.remaining, 1);
+      }
+      b.step(1 / 60);
+    }
+    assert.deepEqual(arrivals.map(m => m.kind), [...plan.escorts, ...plan.bosses]);
+    assert.ok(Math.abs(arrivals.at(-1).time - arrivals.at(-2).time - 2) < 0.02);
+    assert.equal(b.running, false);
   }
 });
 
@@ -189,6 +208,7 @@ test("the finale has only three empowered bosses immune to freeze and frost arro
   b.wave = 39;
   b.start();
   assert.equal(b.plan.escorts.length, 0);
+  assert.equal(b.remaining, 3);
   assert.deepEqual(b.mobs.map(m => m.kind), [7,8,9]);
   for (const m of b.mobs) {
     assert.equal(m.max, Math.round(monsters[m.kind].hp * b.plan.scale) * 8);
@@ -216,7 +236,9 @@ test("balance changes cover all enemies, waves and laser paths", () => {
   );
   assert.deepEqual([0, 1, 2, 3].map((level) => stats(0, level).damage), [30, 45, 45, 55]);
   assert.deepEqual([0, 1, 2, 3].map((level) => stats(3, level).damage), [50, 75, 155, 105]);
-  assert.deepEqual(monsters.slice(7).map((boss) => boss.hp), [1500, 2250, 3250]);
+  assert.deepEqual(monsters.slice(7).map((boss) => [boss.hp, boss.armor]), [
+    [1500, 50], [2750, 60], [4000, 75],
+  ]);
 });
 
 test("one of each limited structure at once, with replacements allowed", () => {
@@ -281,6 +303,26 @@ test("cannon shells travel, pause, and splash only on landing", () => {
   assert.equal(target.hp, target.max - target.max * 0.75 * 0.95);
   assert.equal(nearby.hp, nearby.max - nearby.max * 0.75 * 0.95 * 0.5);
   assert.equal(distant.hp, distant.max);
+});
+
+test("boss resistance reduces normal and siege cannon damage at the center and splash edge", () => {
+  for (const siege of [false, true]) {
+    for (const offset of [0, 1]) {
+      const b = new Battle(0);
+      const source = b.build(2, 0);
+      b.wave = 39;
+      b.start();
+      const { x, y, p } = b.mobs[0];
+      for (const m of b.mobs) Object.assign(m, { x, y, p, next: p, frac: 0 });
+      b.shells.push({ source, siege, tx: x + offset, ty: y, duration: 0.01, elapsed: 0 });
+      b.step(1 / 60);
+      const base = (siege ? 0.2375 : 0.095) * (offset ? 0.5 : 1);
+      for (const m of b.mobs) {
+        const expected = base * (m.kind === 9 ? 0.9 : 0.95);
+        assert.ok(Math.abs(1 - m.hp / m.max - expected) < 1e-8);
+      }
+    }
+  }
 });
 
 test("Burst shows one main beam, one impact and three fragments", () => {

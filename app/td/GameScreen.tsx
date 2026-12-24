@@ -138,9 +138,11 @@ function Guide({ close }: { close: () => void }) {
       </p>
       <h3>Survive all 40 waves</h3>
       <p>
-        Bosses arrive on waves 10, 20 and 30. The squid and dragon resist slows and freezes.
+        Bosses arrive last on waves 10, 20 and 30. The squid and dragon resist slows and freezes.
+        Cannons deal 5% less damage to Squid and Big Giant and 10% less to Dragon.
         Wave 40 brings only the three bosses, each with 8× HP and immunity to slows and freezes.
-        Only kills earn gold. From wave 11, each enemy drops 5 less gold before the Consumer bonus.
+        Only kills earn gold. Enemies drop 5 less gold on waves 11–20 and 10 less from wave 21,
+        before the Consumer bonus.
       </p>
       <p>
         Victory score = 600 × lives × gold ÷ game seconds. Timing begins on wave 1 and includes build breaks.
@@ -500,7 +502,8 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
     kind === 7 ? "Choose a road tile. You can build on the block." : kind >= 0 ? items[kind].info : "";
   const invalid = hover >= 0 && previewKind >= 0 ? b.invalid(previewKind, hover) : "";
   const consumer = !!b.uniqueTower(6);
-  const drops = [...new Set([...preview.bosses, ...preview.escorts])].map((k) =>
+  const lineup = [...new Set(preview.order)];
+  const drops = lineup.map((k) =>
     killReward(k, b.nextWave, consumer),
   );
   const low = Math.min(...drops);
@@ -662,11 +665,11 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
             ) : (
               <>
                 <h3>
-                  {b.running ? "In combat" : "Incoming"} · {preview.escorts.length + preview.bosses.length}{" "}
+                  {b.running ? "In combat" : "Incoming"} · {preview.order.length}{" "}
                   enemies
                 </h3>
                 <div className="lineup">
-                  {[...new Set([...preview.bosses, ...preview.escorts])].map((k) => (
+                  {lineup.map((k) => (
                     <span key={k} title={monsters[k].name}>
                       <Pixel art={units[k]} width={29} />
                     </span>
@@ -676,7 +679,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
                   {!b.wave
                     ? "Build beside the road. Stop enemies before they reach the green exit."
                     : preview.bosses.length
-                      ? "Boss wave · " + preview.bosses.map((k) => monsters[k].name).join(", ")
+                      ? "Last to arrive · " + monsters[preview.bosses[0]].name
                       : "Gold per kill · " + (low === high ? low : low + "–" + high)}
                 </p>
               </>
@@ -705,7 +708,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
             </div>
             <button className="primary" disabled={b.running} onClick={launch}>
               {b.running
-                ? "Wave " + b.wave + " · " + (b.plan.escorts.length - b.spawned + b.mobs.length) + " left"
+                ? "Wave " + b.wave + " · " + b.remaining + " left"
                 : "Start wave " + b.nextWave + (b.auto && b.wave ? " · " + Math.ceil(b.countdown) + "s" : "")}
             </button>
           </div>

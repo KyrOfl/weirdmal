@@ -126,9 +126,9 @@ export const monsters = [
   { name: "Armored Elf", hp: 100, armor: 25, speed: fastSpeed, gold: 35, tier: 2 },
   { name: "Giant", hp: 450, armor: 50, speed: normalSpeed, gold: 50, tier: 3 },
   { name: "Fast Giant", hp: 400, armor: 30, speed: normalSpeed, gold: 50, tier: 3 },
-  { name: "Squid", hp: 1500, armor: 50, speed: normalSpeed, gold: 140, tier: 4 },
-  { name: "Big Giant", hp: 2250, armor: 50, speed: normalSpeed, gold: 140, tier: 4 },
-  { name: "Dragon", hp: 3250, armor: 65, speed: normalSpeed, gold: 140, tier: 4 },
+  { name: "Squid", hp: 1500, armor: 50, speed: normalSpeed, gold: 140, tier: 4, cannonResistance: 0.05 },
+  { name: "Big Giant", hp: 2750, armor: 60, speed: normalSpeed, gold: 140, tier: 4, cannonResistance: 0.05 },
+  { name: "Dragon", hp: 4000, armor: 75, speed: normalSpeed, gold: 140, tier: 4, cannonResistance: 0.10 },
 ];
 
 export const items = [
@@ -152,11 +152,11 @@ export const items = [
     name: "Long Range Cannon",
     cost: 300,
     range: 6,
-    info: "Slow shells deal 71.25 / 47.5 / 23.75 / 9.5% max HP by tier, with splash damage. Can miss.",
+    info: "Slow splash shells deal 71.25 / 47.5 / 23.75% max HP by tier. Bosses take 8.55–9.025%. Can miss.",
     upgrades: [200, 400],
     paths: [
       "Cover the whole map",
-      "Siege · 95 / 71.25 / 47.5 / 23.75% HP, 55% accuracy",
+      "Siege · 95 / 71.25 / 47.5% HP, ~21–23% vs bosses, 55% accuracy",
       "Barrage · Double fire rate",
     ],
   },
@@ -286,11 +286,15 @@ export function wavePlan(w: number) {
   const pool = pools[[2, 4, 6, 9, 13, 16, 21, 28].filter((n) => w > n).length];
   const count = w === 40 ? 0 : (w <= 10 ? 6 : 5) + Math.floor(w * 1.35) + (bosses.length ? 8 : 0);
   const escorts = Array.from({ length: count }, (_, i) => pool[(i + w) % pool.length]);
-  return { bosses, escorts, interval: Math.max(0.25, 0.91 - w * 0.025), scale: 1 + (w - 1) ** 2 / 230 };
+  return {
+    bosses, escorts, order: [...escorts, ...bosses],
+    interval: Math.max(0.25, 0.91 - w * 0.025),
+    scale: 1 + (w - 1) ** 2 / 230,
+  };
 }
 
 export const killReward = (kind: number, wave: number, consumer: boolean) =>
-  (monsters[kind].gold - (wave > 10 ? 5 : 0)) * (consumer ? 1.3 : 1);
+  (monsters[kind].gold - (wave > 20 ? 10 : wave > 10 ? 5 : 0)) * (consumer ? 1.3 : 1);
 export const enemyHealth = (kind: number, wave: number, scale: number) =>
   Math.round(monsters[kind].hp * scale) * (wave === 40 ? 8 : 1);
 const adjacent = (p: number) => [p + 1, p + size, p - size, p - 1].filter((n) => distance(p, n) === 1);
@@ -443,13 +447,20 @@ export class Battle {
     this.plan = wavePlan(++this.wave);
     this.running = true;
     this.wait = this.spawned = 0;
-    for (const kind of this.plan.bosses) this.spawn(kind);
-    if (this.plan.escorts.length) this.spawnNext();
+    if (this.wave === 40) {
+      for (const kind of this.plan.bosses) this.spawn(kind);
+      this.spawned = this.plan.bosses.length;
+    } else this.spawnNext();
+  }
+
+  get remaining() {
+    return this.plan.order.length - this.spawned + this.mobs.length;
   }
 
   private spawnNext() {
-    this.spawn(this.plan.escorts[this.spawned++]);
-    this.wait += this.plan.interval;
+    this.spawn(this.plan.order[this.spawned++]);
+    const bossNext = this.plan.bosses.length && this.spawned === this.plan.escorts.length;
+    this.wait += bossNext ? 2 : this.plan.interval;
   }
 
   private spawn(kind: number) {
@@ -547,7 +558,8 @@ export class Battle {
       for (const m of this.mobs) {
         const d = Math.hypot(m.x - tx, m.y - ty);
         if (d > blastRadius || m.hp <= 0) continue;
-        const ratio = ratios[monsters[m.kind].tier - 1];
+        const monster = monsters[m.kind];
+        const ratio = ratios[monster.tier - 1] * (1 - (monster.cannonResistance ?? 0));
         const falloff = d <= 0.45 ? 1 : 0.5;
         this.hit(source, m, m.max * ratio * 0.95 * falloff, 100);
       }
@@ -639,7 +651,7 @@ export class Battle {
       return;
     }
     this.wait -= dt;
-    if (this.wait <= 0 && this.spawned < this.plan.escorts.length) this.spawnNext();
+    if (this.wait <= 0 && this.spawned < this.plan.order.length) this.spawnNext();
     for (const m of this.mobs) {
       this.move(m, dt);
       if (m.hp <= 0 && --this.lives === 0) {
@@ -650,7 +662,7 @@ export class Battle {
     if (this.shells.length) this.advanceShells(dt);
     for (const t of this.towers) this.attack(t, dt);
     this.mobs = this.mobs.filter((m) => m.hp > 0);
-    if (!this.mobs.length && this.spawned === this.plan.escorts.length) {
+    if (!this.remaining) {
       this.shells.length = 0;
       this.running = false;
       this.countdown = 4;
