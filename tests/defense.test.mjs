@@ -415,7 +415,7 @@ openings.forEach(([laser, archer], i) =>
         .sort((a, b) => b[1] - a[1]),
     );
     // Invest in an early cannon to soften the faster giants on Void Bend.
-    const mix = [1, 0, 1, 2, 3, 2, 3, 4, 2, 3, 3, 2, 3, 3];
+    const mix = [1, 0, 1, 2, 3, 2, 3, 4, 2, 3, 3, 2, 3, 2];
     while (!b.end) {
       for (const t of b.towers) b.upgrade(t, t.level ? 3 : 1);
       while (b.gold >= 100) {

@@ -160,7 +160,7 @@ export const items = [
   },
   {
     name: "Long Range Cannon",
-    cost: 300,
+    cost: 350,
     range: 6,
     info: `Slow shells, ${cannonAccuracy}% accuracy. Center hits deal 71.25 / 47.5 / 23.75% max HP by tier or 8.55–9.025% to bosses. Full damage within ${blastCenter} tiles, half damage out to ${blastRadius} tiles.`,
     upgrades: [200, 400],
@@ -172,7 +172,7 @@ export const items = [
   },
   {
     name: "Long Range Laser",
-    cost: 525,
+    cost: 575,
     range: 6,
     info: "Precise long-range beam with 50% pierce.",
     upgrades: [300, 500],
