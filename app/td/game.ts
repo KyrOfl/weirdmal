@@ -114,17 +114,21 @@ maps[2].road.delete(cell(6, 13));
 
 export type Sector = (typeof maps)[number];
 
+const normalSpeed = 2;
+const fastSpeed = 3.2;
+const slowSpeed = 1.35;
+
 export const monsters = [
-  { name: "Orc", hp: 85, armor: 0, speed: 2, gold: 10, tier: 1 },
-  { name: "Big Orc", hp: 125, armor: 0, speed: 2, gold: 20, tier: 1 },
-  { name: "Elf", hp: 80, armor: 0, speed: 3, gold: 15, tier: 1 },
-  { name: "Armored Orc", hp: 125, armor: 50, speed: 2, gold: 35, tier: 2 },
-  { name: "Armored Elf", hp: 100, armor: 25, speed: 3, gold: 35, tier: 2 },
-  { name: "Giant", hp: 450, armor: 50, speed: 1.35, gold: 50, tier: 3 },
-  { name: "Fast Giant", hp: 400, armor: 30, speed: 2, gold: 50, tier: 3 },
-  { name: "Squid", hp: 1500, armor: 50, speed: 2, gold: 140, tier: 4 },
-  { name: "Big Giant", hp: 2250, armor: 50, speed: 2, gold: 140, tier: 4 },
-  { name: "Dragon", hp: 3250, armor: 65, speed: 2, gold: 140, tier: 4 },
+  { name: "Orc", hp: 85, armor: 0, speed: normalSpeed, gold: 10, tier: 1 },
+  { name: "Big Orc", hp: 125, armor: 0, speed: normalSpeed, gold: 20, tier: 1 },
+  { name: "Elf", hp: 80, armor: 0, speed: fastSpeed, gold: 15, tier: 1 },
+  { name: "Armored Orc", hp: 125, armor: 50, speed: normalSpeed, gold: 35, tier: 2 },
+  { name: "Armored Elf", hp: 100, armor: 25, speed: fastSpeed, gold: 35, tier: 2 },
+  { name: "Giant", hp: 450, armor: 50, speed: normalSpeed, gold: 50, tier: 3 },
+  { name: "Fast Giant", hp: 400, armor: 30, speed: normalSpeed, gold: 50, tier: 3 },
+  { name: "Squid", hp: 1500, armor: 50, speed: normalSpeed, gold: 140, tier: 4 },
+  { name: "Big Giant", hp: 2250, armor: 50, speed: normalSpeed, gold: 140, tier: 4 },
+  { name: "Dragon", hp: 3250, armor: 65, speed: normalSpeed, gold: 140, tier: 4 },
 ];
 
 export const items = [
@@ -133,7 +137,7 @@ export const items = [
     cost: 100,
     range: 3.6,
     info: "Reliable arrows at medium range.",
-    upgrades: [75, 125],
+    upgrades: [150, 250],
     paths: ["+15 damage", "Twin arrows · Two hits per shot", "Frost arrow · +10 damage and slow"],
   },
   {
@@ -141,7 +145,7 @@ export const items = [
     cost: 200,
     range: 2.7,
     info: "Rapid, short-range armor piercing.",
-    upgrades: [75, 150],
+    upgrades: [150, 300],
     paths: ["+10 damage", "Overclock · Double fire rate", "Heavy beam · 70 damage, 45% pierce"],
   },
   {
@@ -149,7 +153,7 @@ export const items = [
     cost: 300,
     range: 6,
     info: "Slow shells deal 71.25 / 47.5 / 23.75 / 9.5% max HP by tier, with splash damage. Can miss.",
-    upgrades: [100, 200],
+    upgrades: [200, 400],
     paths: [
       "Cover the whole map",
       "Siege · 95 / 71.25 / 47.5 / 23.75% HP, 55% accuracy",
@@ -161,7 +165,7 @@ export const items = [
     cost: 525,
     range: 6,
     info: "Precise long-range beam with 50% pierce.",
-    upgrades: [150, 250],
+    upgrades: [300, 500],
     paths: [
       "+25 damage and faster fire",
       "Burst · 155 damage, regular speed, 3 impact fragments",
@@ -173,7 +177,7 @@ export const items = [
     cost: 1000,
     range: 3.6,
     info: "Freezes enemies for 1.6s after 1s in range. Recharges in 5s. Limit one.",
-    upgrades: [300],
+    upgrades: [600],
     paths: ["Reduce recharge to 3s"],
   },
   {
@@ -477,7 +481,8 @@ export class Battle {
     m.freeze = Math.max(0, m.freeze - dt);
     m.slow = Math.max(0, m.slow - dt);
     const speed = monsters[m.kind].speed;
-    if (!m.freeze) m.frac += dt * (m.slow ? (speed === 3 ? 2 : speed === 2 ? 1.35 : 1.1) : speed);
+    const slowed = speed === fastSpeed ? normalSpeed : slowSpeed;
+    if (!m.freeze) m.frac += dt * (m.slow ? slowed : speed);
     if (m.frac >= 1) {
       m.frac -= 1;
       m.p = m.next;

@@ -542,7 +542,23 @@
   min-height: 34px;
   font-size: 14px;
 }
-@media (min-width: 861px) and (max-height: 800px) {
+@media (width > 860px) {
+  /* Size the row from the board, independent of the selected tower's text. */
+  .td aside {
+    container-type: size;
+    min-height: 600px;
+  }
+  /* Divide spare height across five rows, leaving room for both upgrade paths and Sell. */
+  .td .shop button {
+    min-height: clamp(42px, (100cqh - 455px) / 5, 65px);
+  }
+  .td .context {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+@media (width > 860px) and (max-height: 800px), (860px < width <= 1044px) {
   .td aside {
     padding: 8px;
     gap: 6px;
@@ -551,7 +567,7 @@
     gap: 4px;
   }
   .td .shop button {
-    min-height: 40px;
+    min-height: clamp(40px, (100cqh - 388px) / 5, 50px);
     padding-block: 2px;
   }
   .td .context p,
@@ -563,11 +579,21 @@
     min-height: 28px;
     padding-block: 2px;
   }
+  .td .details svg {
+    width: 26px;
+  }
+  .td .sell {
+    margin-top: 4px;
+    min-height: 28px;
+  }
   .td .tabs button {
     min-height: 34px;
   }
 }
 @media (max-width: 860px) {
+  .td .context {
+    min-height: 215px;
+  }
   .td .arena {
     max-width: 660px;
   }

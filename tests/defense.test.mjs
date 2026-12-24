@@ -121,7 +121,13 @@ test("BOB blocks support towers while keeping their roads closed", () => {
   assert.ok(b.build(1, p));
 });
 
-test("upgrades require shots, one kill discount and one specialization", () => {
+test("upgrade and specialization prices for every tower", () => {
+  assert.deepEqual(items.slice(0, 5).map((item) => item.upgrades), [
+    [150, 250], [150, 300], [200, 400], [300, 500], [600],
+  ]);
+});
+
+test("upgrades require shots, enough gold and only allow one specialization", () => {
   const b = new Battle(2);
   const t = b.build(0, 0);
   b.upgrade(t, 1);
@@ -137,10 +143,33 @@ test("upgrades require shots, one kill discount and one specialization", () => {
   t.shots = 46;
   assert.equal(b.canUpgrade(t), false);
   t.shots = 47;
+  assert.equal(b.gold, 100);
+  assert.equal(b.canUpgrade(t), false);
+  b.gold = 250;
   b.upgrade(t, 3);
   b.upgrade(t, 2);
   assert.equal(t.level, 3);
-  assert.equal(b.gold, 50);
+  assert.equal(b.gold, 0);
+});
+
+test("only elves are fast and a slow effect temporarily lowers movement by one tier", () => {
+  for (const [kind, monster] of monsters.entries()) {
+    const fast = monster.name.endsWith("Elf");
+    const base = fast ? 3.2 : 2;
+    assert.equal(monster.speed, base, monster.name);
+    const b = new Battle(0);
+    b.start();
+    const mob = b.mobs[0];
+    mob.kind = kind;
+    b.step(0.1);
+    assert.ok(Math.abs(mob.frac - base * 0.1) < 1e-8);
+    mob.slow = 0.15;
+    b.step(0.1);
+    const distance = base * 0.1 + (fast ? 2 : 1.35) * 0.1;
+    assert.ok(Math.abs(mob.frac - distance) < 1e-8);
+    b.step(0.1);
+    assert.ok(Math.abs(mob.frac - distance - base * 0.1) < 1e-8);
+  }
 });
 
 test("the first three boss waves have extra escorts", () => {
@@ -296,7 +325,8 @@ openings.forEach(([laser, archer], i) =>
         ])
         .sort((a, b) => b[1] - a[1]),
     );
-    const mix = [1, 0, 1, 0, 3, 2, 3, 4, 3, 3, 3, 2, 3, 3];
+    // Invest in an early cannon to soften the faster giants on Void Bend.
+    const mix = [1, 0, 1, 2, 3, 2, 3, 4, 3, 3, 3, 2, 3, 3];
     while (!b.end) {
       for (const t of b.towers) b.upgrade(t, t.level ? 3 : 1);
       while (b.gold >= 100) {
