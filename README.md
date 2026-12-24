@@ -1,8 +1,7 @@
 # WeirdMal
 
-**Can you guess what everyone else considers normal?**
-
-WeirdMal is a daily prediction game. Pick which of two everyday things is more normal, see the community verdict, and finish with a score out of ten.
+- [Orc Invasion](https://weirdmal.com/) is a tower defense game with three maps and 40 waves. [The original /td link](https://weirdmal.com/td) opens the same game.
+- [What is normal?](https://weirdmal.com/guess) is the daily prediction game. Pick which of two everyday things is more normal and finish with a score out of ten.
 
 ## Run locally
 

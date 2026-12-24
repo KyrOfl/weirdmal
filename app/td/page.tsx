@@ -7,6 +7,7 @@ import Game from "./GameScreen";
 
 export const metadata: Metadata = {
   title: "Orc Invasion · WeirdMal Tower Defense",
+  alternates: { canonical: "https://weirdmal.com/" },
   description:
     "Defend three worlds against 40 waves of space invaders. Build towers, unlock upgrades and repel the orc invasion.",
 };
