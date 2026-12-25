@@ -13,6 +13,7 @@ import {
   Battle,
   cell,
   enemyHealth,
+  finalHpMultiplier,
   killReward,
   refund,
   experience,
@@ -141,7 +142,7 @@ function Guide({ close }: { close: () => void }) {
         Bosses arrive last on waves 10, 20 and 30. The squid and dragon resist slows and freezes.
         Cannons deal 5% less damage to Squid and Big Giant and 10% less to Dragon.
         Wave 40 sends three groups of Squid, Big Giant and Dragon, two seconds apart.
-        All nine bosses have 8× HP and immunity to slows and freezes.
+        All nine bosses have {finalHpMultiplier}× HP and immunity to slows and freezes.
         Only kills earn gold. Enemies drop 5 less gold on waves 11–20 and 10 less from wave 21,
         before the Consumer bonus.
       </p>
@@ -264,7 +265,10 @@ function Details({
       {t.kind === 5 ? (
         <p>{b.blocks.size} permanent blocks · Build towers on top.</p>
       ) : t.kind === 6 ? (
-        <p>Active · +30% gold on all kills</p>
+        <>
+          <p>Active · +30% gold on all kills</p>
+          <p>Bonus gold earned · <b>{number(t.bonusGold)}</b></p>
+        </>
       ) : (
         <>
           <Attributes kind={t.kind} level={t.level} />
@@ -648,7 +652,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
             ) : b.nextWave === 40 ? (
               <>
                 <h3>Final wave · {preview.bosses.length} bosses</h3>
-                <p>8× HP · Immune to slows and freezes</p>
+                <p>{finalHpMultiplier}× HP · Immune to slows and freezes</p>
                 {lineup.map((k) => {
                   const total = preview.bosses.filter((kind) => kind === k).length;
                   const active = b.running ? b.mobs.filter((m) => m.kind === k) : [];

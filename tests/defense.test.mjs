@@ -84,16 +84,30 @@ test("pause freezes combat and the third leak ends play", () => {
   assert.equal(b.score, 0);
 });
 
-test("one Consumer adds 30% to drops with no wave income", () => {
+test("a Consumer costs 850 and tracks only its own bonus gold from kills", () => {
   const b = new Battle(0);
   b.gold = 2200;
-  assert.ok(b.build(6, 0));
+  const consumer = b.build(6, 0);
+  assert.equal(b.gold, 1350);
+  assert.equal(consumer.bonusGold, 0);
   assert.equal(b.build(6, 3), undefined);
   b.build(3, cell(9, 5));
   b.build(3, cell(10, 5));
   const balance = b.gold;
   clearWave(b);
   assert.equal(b.gold, balance + 7 * 13);
+  assert.equal(consumer.bonusGold, 7 * 3);
+  clearWave(b);
+  assert.equal(consumer.bonusGold, (7 + 8) * 3);
+  b.sell(consumer);
+  assert.equal(b.gold, balance + (7 + 8) * 13 + 510);
+  clearWave(b);
+  clearWave(b);
+  const replacement = b.build(6, 0);
+  assert.equal(replacement.bonusGold, 0);
+  clearWave(b);
+  assert.equal(replacement.bonusGold, 49.5); // Wave 5 drops 165 base gold.
+  assert.equal(consumer.bonusGold, 45);
 });
 
 test("waves 11 and 21 reduce drops before the Consumer bonus", () => {
@@ -220,7 +234,8 @@ test("the finale sends three trios of empowered bosses immune to freeze and fros
   b.step(1 / 60);
   assert.deepEqual(b.mobs.map(m => m.kind), [...trio, ...trio, ...trio]);
   for (const m of b.mobs) {
-    assert.equal(m.max, Math.round(monsters[m.kind].hp * b.plan.scale) * 8);
+    const previousHp = Math.round(monsters[m.kind].hp * b.plan.scale) * 8;
+    assert.equal(m.max, Math.round(previousHp * 1.1));
     assert.equal(m.immune, true);
   }
   assert.equal(freezer.shots, 0);

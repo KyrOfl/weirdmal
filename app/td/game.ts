@@ -200,7 +200,7 @@ export const items = [
   },
   {
     name: "Consumer",
-    cost: 800,
+    cost: 850,
     range: 0,
     info: "Occupies 2 × 2 tiles. Converts fallen enemies into 30% more gold across the map. Limit one.",
     upgrades: [],
@@ -214,6 +214,7 @@ export type Tower = {
   level: number;
   shots: number;
   kills: number;
+  bonusGold: number;
   cooldown: number;
 };
 export function refund(t: Tower) {
@@ -280,6 +281,7 @@ export type Effect = {
 };
 
 const finalGroup = [7, 8, 9];
+export const finalHpMultiplier = 8.8;
 
 export function wavePlan(w: number) {
   const bosses = w === 40 ? [...finalGroup, ...finalGroup, ...finalGroup] : w % 10 === 0 ? [6 + w / 10] : [];
@@ -307,8 +309,10 @@ export function wavePlan(w: number) {
 
 export const killReward = (kind: number, wave: number, consumer: boolean) =>
   (monsters[kind].gold - (wave > 20 ? 10 : wave > 10 ? 5 : 0)) * (consumer ? 1.3 : 1);
-export const enemyHealth = (kind: number, wave: number, scale: number) =>
-  Math.round(monsters[kind].hp * scale) * (wave === 40 ? 8 : 1);
+export function enemyHealth(kind: number, wave: number, scale: number) {
+  const hp = Math.round(monsters[kind].hp * scale);
+  return wave === 40 ? Math.round(hp * finalHpMultiplier) : hp;
+}
 const adjacent = (p: number) => [p + 1, p + size, p - size, p - 1].filter((n) => distance(p, n) === 1);
 const footprint = (kind: number, p: number) => (kind < 5 ? [p] : [p, p + 1, p + size, p + size + 1]);
 
@@ -411,7 +415,7 @@ export class Battle {
   build(kind: number, p: number) {
     if (this.end || this.paused || kind > 6 || this.invalid(kind, p)) return;
     this.gold -= items[kind].cost;
-    const t = { kind, p, level: 0, shots: 0, kills: 0, cooldown: 0 };
+    const t = { kind, p, level: 0, shots: 0, kills: 0, bonusGold: 0, cooldown: 0 };
     this.towers.push(t);
     return t;
   }
@@ -526,14 +530,16 @@ export class Battle {
     if (m.hp <= 0) return;
     m.hp -= damage * (1 - (monsters[m.kind].armor * (100 - pierce)) / 10000);
     if (m.hp > 0) return;
-    const bonus = this.towers.find((tower) => tower.kind === 6);
-    const reward = killReward(m.kind, this.wave, !!bonus);
+    const consumer = this.uniqueTower(6);
+    const reward = killReward(m.kind, this.wave, !!consumer);
     this.gold = Math.round((this.gold + reward) * 10) / 10;
     t.kills++;
     this.kills++;
     this.effects.push({ x: m.x, y: m.y, tx: m.x, ty: m.y, life: 0.55, kind: 7, text: "+" + reward });
-    if (bonus)
-      this.effects.push({ x: m.x, y: m.y, tx: xOf(bonus.p) + 1, ty: yOf(bonus.p) + 1, life: 0.35, kind: 6 });
+    if (consumer) {
+      consumer.bonusGold += reward - killReward(m.kind, this.wave, false);
+      this.effects.push({ x: m.x, y: m.y, tx: xOf(consumer.p) + 1, ty: yOf(consumer.p) + 1, life: 0.35, kind: 6 });
+    }
   }
 
   private fireShell(source: Tower, target: Enemy, x: number, y: number) {
