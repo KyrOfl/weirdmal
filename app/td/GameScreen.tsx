@@ -12,6 +12,8 @@ import {
 import {
   Battle,
   cell,
+  consumerPercent,
+  consumerWaveCap,
   enemyHealth,
   finalHpMultiplier,
   killReward,
@@ -130,8 +132,9 @@ function Guide({ close }: { close: () => void }) {
       </p>
       <p>
         BOB grants a permanent roadblock every three cleared waves, starting immediately. Press <b>B</b> between
-        waves to place a block. You can build on top of it. The Consumer adds 30% to kill rewards. You can build one BOB, one Consumer and one Magnetic-X
-        Freeze at a time.
+        waves to place a block. You can build on top of it. The Consumer adds {consumerPercent}% to kill
+        rewards, up to {consumerWaveCap} bonus gold per wave. You can build one BOB, one Consumer and one
+        Magnetic-X Freeze at a time.
       </p>
       <p>
         Select any tower or building to sell it for 60% of its cost, including upgrades. You can rebuild it
@@ -266,7 +269,8 @@ function Details({
         <p>{b.blocks.size} permanent blocks · Build towers on top.</p>
       ) : t.kind === 6 ? (
         <>
-          <p>Active · +30% gold on all kills</p>
+          <p>+{consumerPercent}% gold on kills</p>
+          <p>Wave {b.nextWave} bonus · <b>{number(b.running ? b.waveBonus : 0)} / {consumerWaveCap} gold</b></p>
           <p>Bonus gold earned · <b>{number(t.bonusGold)}</b></p>
         </>
       ) : (
@@ -508,9 +512,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   const invalid = hover >= 0 && previewKind >= 0 ? b.invalid(previewKind, hover) : "";
   const consumer = !!b.uniqueTower(6);
   const lineup = [...new Set(preview.order)];
-  const drops = lineup.map((k) =>
-    killReward(k, b.nextWave, consumer),
-  );
+  const drops = lineup.map((k) => killReward(k, b.nextWave, consumer, b.running ? b.waveBonus : 0));
   const low = Math.min(...drops);
   const high = Math.max(...drops);
   const won = b.end === "won";

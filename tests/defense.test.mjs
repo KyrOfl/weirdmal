@@ -95,28 +95,61 @@ test("a Consumer costs 850 and tracks only its own bonus gold from kills", () =>
   b.build(3, cell(10, 5));
   const balance = b.gold;
   clearWave(b);
-  assert.equal(b.gold, balance + 7 * 13);
-  assert.equal(consumer.bonusGold, 7 * 3);
+  assert.equal(b.gold, balance + 7 * 12.5);
+  assert.equal(consumer.bonusGold, 7 * 2.5);
   clearWave(b);
-  assert.equal(consumer.bonusGold, (7 + 8) * 3);
+  assert.equal(consumer.bonusGold, (7 + 8) * 2.5);
   b.sell(consumer);
-  assert.equal(b.gold, balance + (7 + 8) * 13 + 510);
+  assert.equal(b.gold, balance + (7 + 8) * 12.5 + 510);
   clearWave(b);
   clearWave(b);
   const replacement = b.build(6, 0);
   assert.equal(replacement.bonusGold, 0);
   clearWave(b);
-  assert.equal(replacement.bonusGold, 49.5); // Wave 5 drops 165 base gold.
-  assert.equal(consumer.bonusGold, 45);
+  assert.equal(replacement.bonusGold, 41.25); // Wave 5 drops 165 base gold.
+  assert.equal(consumer.bonusGold, 37.5);
+});
+
+test("the 200 gold cap clips the last bonus, survives rebuilding and resets next wave", () => {
+  const b = new Battle(0);
+  b.gold = 3000;
+  const consumer = b.build(6, 0);
+  const archer = b.build(0, 3);
+  b.wave = 38;
+  b.start();
+  const balance = b.gold;
+  let baseGold = 0;
+  let replacement;
+  for (let frame = 0; frame < 60 * 30 && b.running; frame++) {
+    for (const mob of b.mobs.splice(0)) {
+      baseGold += monsters[mob.kind].gold - 10;
+      b.hit(archer, mob, mob.max, 100);
+      assert.equal(b.waveBonus, Math.min(200, baseGold / 4));
+      if (!replacement && b.waveBonus === 200) {
+        assert.ok(baseGold > 800); // Only part of this kill's bonus fits.
+        b.sell(consumer);
+        replacement = b.build(6, 0);
+      }
+    }
+    b.step(1 / 60);
+  }
+  assert.equal(b.remaining, 0);
+  assert.equal(consumer.bonusGold, 200);
+  assert.equal(replacement.bonusGold, 0);
+  assert.equal(b.gold, balance + baseGold + 200 + 510 - 850);
+  b.start();
+  assert.equal(b.waveBonus, 0);
+  b.hit(archer, b.mobs[0], b.mobs[0].max, 100);
+  assert.equal(replacement.bonusGold, 32.5);
 });
 
 test("waves 11 and 21 reduce drops before the Consumer bonus", () => {
   monsters.forEach((monster, kind) => {
     assert.equal(killReward(kind, 10, false), monster.gold);
     assert.equal(killReward(kind, 11, false), monster.gold - 5);
-    assert.equal(killReward(kind, 20, true), (monster.gold - 5) * 1.3);
+    assert.equal(killReward(kind, 20, true), (monster.gold - 5) * 1.25);
     assert.equal(killReward(kind, 21, false), monster.gold - 10);
-    assert.equal(killReward(kind, 40, true), (monster.gold - 10) * 1.3);
+    assert.equal(killReward(kind, 40, true), (monster.gold - 10) * 1.25);
   });
 });
 
@@ -273,7 +306,7 @@ test("balance changes cover all enemies, waves and laser paths", () => {
     [25, 35, 35, 70],
   );
   assert.deepEqual([0, 1, 2, 3].map((level) => stats(0, level).damage), [30, 45, 45, 55]);
-  assert.deepEqual([0, 1, 2, 3].map((level) => stats(3, level).damage), [50, 75, 155, 105]);
+  assert.deepEqual([0, 1, 2, 3].map((level) => stats(3, level).damage), [45, 70, 150, 100]);
   assert.deepEqual(monsters.slice(7).map((boss) => [boss.hp, boss.armor]), [
     [1500, 50], [2750, 60], [4000, 75],
   ]);

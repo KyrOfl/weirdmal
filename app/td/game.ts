@@ -141,6 +141,10 @@ export function cannonDamageMultiplier(distance: number) {
   return distance <= blastCenter ? 1 : 0.5;
 }
 
+export const consumerPercent = 25;
+export const consumerWaveCap = 200;
+const longRangeLaserDamage = [45, 70, 150, 100];
+
 export const items = [
   {
     name: "Archer Tower",
@@ -178,8 +182,8 @@ export const items = [
     upgrades: [300, 500],
     paths: [
       "+25 damage and faster fire",
-      "Burst · 155 damage, regular speed, 3 impact fragments",
-      "Phase · 105 damage, 100% pierce",
+      `Burst · ${longRangeLaserDamage[2]} damage, regular speed, 3 impact fragments`,
+      `Phase · ${longRangeLaserDamage[3]} damage, 100% pierce`,
     ],
   },
   {
@@ -202,7 +206,7 @@ export const items = [
     name: "Consumer",
     cost: 850,
     range: 0,
-    info: "Occupies 2 × 2 tiles. Converts fallen enemies into 30% more gold across the map. Limit one.",
+    info: `Occupies 2 × 2 tiles. Earns +${consumerPercent}% gold on kills, up to ${consumerWaveCap} bonus gold per wave. Limit one.`,
     upgrades: [],
     paths: [],
   },
@@ -229,9 +233,7 @@ export function stats(kind: number, level: number) {
     b = level === 3;
   return {
     range: kind === 2 && level ? 30 : items[kind].range,
-    damage: [b ? 55 : level ? 45 : 30, b ? 70 : level ? 35 : 25, 0, a ? 155 : b ? 105 : level ? 75 : 50, 0][
-      kind
-    ],
+    damage: [b ? 55 : level ? 45 : 30, b ? 70 : level ? 35 : 25, 0, longRangeLaserDamage[level], 0][kind],
     pierce: [0, b ? 45 : 30, 100, b ? 100 : 50, 0][kind],
     delay: [0.85, a ? 0.17 : 0.34, b ? 1.25 : 2.5, !level || a ? 0.85 : 0.4, level ? 3 : 5][kind],
   };
@@ -307,8 +309,11 @@ export function wavePlan(w: number) {
   };
 }
 
-export const killReward = (kind: number, wave: number, consumer: boolean) =>
-  (monsters[kind].gold - (wave > 20 ? 10 : wave > 10 ? 5 : 0)) * (consumer ? 1.3 : 1);
+export function killReward(kind: number, wave: number, consumer: boolean, waveBonus = 0) {
+  const base = monsters[kind].gold - (wave > 20 ? 10 : wave > 10 ? 5 : 0);
+  if (!consumer) return base;
+  return base + Math.min(base * consumerPercent / 100, consumerWaveCap - waveBonus);
+}
 export function enemyHealth(kind: number, wave: number, scale: number) {
   const hp = Math.round(monsters[kind].hp * scale);
   return wave === 40 ? Math.round(hp * finalHpMultiplier) : hp;
@@ -319,6 +324,7 @@ const footprint = (kind: number, p: number) => (kind < 5 ? [p] : [p, p + 1, p + 
 export class Battle {
   map: Sector;
   gold = 350;
+  waveBonus = 0;
   lives = 3;
   wave = 0;
   time = 0;
@@ -461,6 +467,7 @@ export class Battle {
   start() {
     if (this.end || this.paused || this.running) return;
     this.plan = wavePlan(++this.wave);
+    this.waveBonus = 0;
     this.running = true;
     this.wait = this.spawned = 0;
     this.spawnNext();
@@ -531,13 +538,16 @@ export class Battle {
     m.hp -= damage * (1 - (monsters[m.kind].armor * (100 - pierce)) / 10000);
     if (m.hp > 0) return;
     const consumer = this.uniqueTower(6);
-    const reward = killReward(m.kind, this.wave, !!consumer);
-    this.gold = Math.round((this.gold + reward) * 10) / 10;
+    const reward = killReward(m.kind, this.wave, !!consumer, this.waveBonus);
+    this.gold += reward;
     t.kills++;
     this.kills++;
     this.effects.push({ x: m.x, y: m.y, tx: m.x, ty: m.y, life: 0.55, kind: 7, text: "+" + reward });
     if (consumer) {
-      consumer.bonusGold += reward - killReward(m.kind, this.wave, false);
+      const bonus = reward - killReward(m.kind, this.wave, false);
+      if (!bonus) return;
+      this.waveBonus += bonus;
+      consumer.bonusGold += bonus;
       this.effects.push({ x: m.x, y: m.y, tx: xOf(consumer.p) + 1, ty: yOf(consumer.p) + 1, life: 0.35, kind: 6 });
     }
   }
