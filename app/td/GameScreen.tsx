@@ -37,6 +37,7 @@ const key = (i: number) => "weirdmal.orc-invasion." + i;
 const number = (value: number) => value.toLocaleString("en-US");
 const clock = (s: number) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 const accent = (i: number) => ({ "--accent": maps[i].tint }) as CSSProperties;
+const boardCursors = ["ion-frost", "ion-ember", "ion-void"];
 
 function readBest(i: number) {
   try {
@@ -539,6 +540,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
         <div className="board">
           <canvas
             aria-label="Defense grid. Choose a tower, then use arrow keys and Enter to build."
+            style={{ cursor: `url(/defense/${boardCursors[index]}.png) 4 3, default` }}
             ref={surface}
             tabIndex={0}
             onContextMenu={(e) => {
