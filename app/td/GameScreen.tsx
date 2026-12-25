@@ -147,8 +147,8 @@ function Guide({ close }: { close: () => void }) {
         Cannons deal 5% less damage to Squid and Big Giant and 10% less to Dragon.
         Wave 40 sends three groups of Squid, Big Giant and Dragon, two seconds apart.
         All nine bosses have {finalHpMultiplier}× HP and immunity to slows and freezes.
-        Only kills earn gold. Enemies drop 5 less gold on waves 11–20 and 10 less from wave 21,
-        before the Consumer bonus.
+        Only kills earn gold. At waves 11 and 21, kill rewards drop by 5 gold each time, or 7 for
+        Armored Orcs and Armored Elves. The Consumer bonus applies after these reductions.
       </p>
       <p>
         Victory score = 600 × lives × gold ÷ game seconds. Timing begins on wave 1 and includes build breaks.

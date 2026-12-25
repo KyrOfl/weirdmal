@@ -122,10 +122,10 @@ export const monsters = [
   { name: "Orc", hp: 85, armor: 0, speed: normalSpeed, gold: 10, tier: 1 },
   { name: "Big Orc", hp: 125, armor: 0, speed: normalSpeed, gold: 20, tier: 1 },
   { name: "Elf", hp: 80, armor: 0, speed: fastSpeed, gold: 15, tier: 1 },
-  { name: "Armored Orc", hp: 125, armor: 50, speed: normalSpeed, gold: 35, tier: 2 },
-  { name: "Armored Elf", hp: 100, armor: 25, speed: fastSpeed, gold: 35, tier: 2 },
-  { name: "Giant", hp: 450, armor: 50, speed: normalSpeed, gold: 50, tier: 3 },
-  { name: "Fast Giant", hp: 400, armor: 30, speed: normalSpeed, gold: 50, tier: 3 },
+  { name: "Armored Orc", hp: 125, armor: 50, speed: normalSpeed, gold: 35, goldReduction: 7, tier: 2 },
+  { name: "Armored Elf", hp: 100, armor: 25, speed: fastSpeed, gold: 35, goldReduction: 7, tier: 2 },
+  { name: "Giant", hp: 450, armor: 50, speed: normalSpeed, gold: 43, tier: 3 },
+  { name: "Fast Giant", hp: 400, armor: 30, speed: normalSpeed, gold: 43, tier: 3 },
   { name: "Squid", hp: 1500, armor: 50, speed: normalSpeed, gold: 140, tier: 4, cannonResistance: 0.05 },
   { name: "Big Giant", hp: 2750, armor: 60, speed: normalSpeed, gold: 140, tier: 4, cannonResistance: 0.05 },
   { name: "Dragon", hp: 4000, armor: 75, speed: normalSpeed, gold: 140, tier: 4, cannonResistance: 0.10 },
@@ -310,7 +310,9 @@ export function wavePlan(w: number) {
 }
 
 export function killReward(kind: number, wave: number, consumer: boolean, waveBonus = 0) {
-  const base = monsters[kind].gold - (wave > 20 ? 10 : wave > 10 ? 5 : 0);
+  const { gold, goldReduction = 5 } = monsters[kind];
+  const reductions = wave > 20 ? 2 : wave > 10 ? 1 : 0;
+  const base = gold - reductions * goldReduction;
   if (!consumer) return base;
   return base + Math.min(base * consumerPercent / 100, consumerWaveCap - waveBonus);
 }

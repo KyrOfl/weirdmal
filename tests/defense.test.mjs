@@ -139,7 +139,7 @@ test("the 200 gold cap clips the last bonus, survives rebuilding and resets next
   let replacement;
   for (let frame = 0; frame < 60 * 30 && b.running; frame++) {
     for (const mob of b.mobs.splice(0)) {
-      baseGold += monsters[mob.kind].gold - 10;
+      baseGold += killReward(mob.kind, b.wave, false);
       b.hit(archer, mob, mob.max, 100);
       assert.equal(b.waveBonus, Math.min(200, baseGold / 4));
       if (!replacement && b.waveBonus === 200) {
@@ -161,13 +161,18 @@ test("the 200 gold cap clips the last bonus, survives rebuilding and resets next
 });
 
 test("waves 11 and 21 reduce drops before the Consumer bonus", () => {
-  monsters.forEach((monster, kind) => {
-    assert.equal(killReward(kind, 10, false), monster.gold);
-    assert.equal(killReward(kind, 11, false), monster.gold - 5);
-    assert.equal(killReward(kind, 20, true), (monster.gold - 5) * 1.25);
-    assert.equal(killReward(kind, 21, false), monster.gold - 10);
-    assert.equal(killReward(kind, 40, true), (monster.gold - 10) * 1.25);
-  });
+  for (const [waves, rewards] of [
+    [[1, 10], [10, 20, 15, 35, 35, 43, 43, 140, 140, 140]],
+    [[11, 20], [5, 15, 10, 28, 28, 38, 38, 135, 135, 135]],
+    [[21, 40], [0, 10, 5, 21, 21, 33, 33, 130, 130, 130]],
+  ]) {
+    for (const wave of waves) {
+      rewards.forEach((base, kind) => {
+        assert.equal(killReward(kind, wave, false), base);
+        assert.equal(killReward(kind, wave, true), base * 1.25);
+      });
+    }
+  }
 });
 
 test("BOB blocks support towers while keeping their roads closed", () => {
@@ -312,7 +317,7 @@ test("clearing a boss trio early does not end the finale while reinforcements ar
 test("balance changes cover all enemies, waves and laser paths", () => {
   assert.deepEqual(
     monsters.map((m) => m.gold),
-    [10, 20, 15, 35, 35, 50, 50, 140, 140, 140],
+    [10, 20, 15, 35, 35, 43, 43, 140, 140, 140],
   );
   for (let w = 1; w < 40; w++) {
     const old = 7 + Math.floor(w * 1.35) + (w % 10 === 0 ? 8 : 0);
@@ -479,8 +484,8 @@ openings.forEach(([laser, archer], i) =>
         ])
         .sort((a, b) => b[1] - a[1]),
     );
-    // Invest in an early cannon to soften the faster giants on Void Bend.
-    const mix = [1, 0, 1, 2, 3, 2, 3, 4, 2, 3, 3, 2, 3, 2];
+    // Prioritize two early cannons to handle the giants on Void Bend.
+    const mix = [1, 0, 2, 2, 3, 2, 3, 4, 2, 3, 3, 2, 3, 2];
     while (!b.end) {
       for (const t of b.towers) b.upgrade(t, t.level ? 3 : 1);
       while (b.gold >= 100) {
