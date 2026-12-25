@@ -10,6 +10,8 @@ import {
   cell,
   items,
   killReward,
+  maps,
+  size,
   threshold,
   wavePlan,
   xOf,
@@ -35,18 +37,33 @@ test("Void Bend has a single buildable tile inside the turn, separate from enemy
   assert.ok(b.map.entries.every((p) => Number.isFinite(b.flow[p])));
 });
 
+test("BOB leaves every gate and the road tile directly in front of it clear", () => {
+  for (const [index, map] of maps.entries()) {
+    for (const [gates, step] of [[map.entries, size], [map.exits, -1]]) {
+      for (const gate of gates) {
+        const b = new Battle(index);
+        b.gold = 450;
+        assert.ok(b.build(5, 0));
+        assert.equal(b.placeBlock(gate), false);
+        assert.equal(b.placeBlock(gate + step), false);
+        assert.equal(b.blocks.size, 0);
+        assert.equal(b.blockWait, 0);
+        assert.ok(b.placeBlock(gate + 2 * step), map.name + " gate " + gate);
+      }
+    }
+  }
+});
+
 test("BOB uses one building, keeps earlier blocks and recharges after three clears", () => {
   const b = new Battle(0);
-  assert.equal(b.placeBlock(cell(15, 1)), false);
+  assert.equal(b.placeBlock(cell(15, 2)), false);
   assert.equal(b.build(5, 0), undefined);
   b.gold = 2450;
   assert.ok(b.build(5, 0));
   assert.equal(b.gold, 2000);
   assert.equal(b.build(5, cell(2, 0)), undefined);
   assert.equal(b.build(0, cell(1, 1)), undefined);
-  assert.equal(b.placeBlock(b.map.entries[0]), false);
-  assert.equal(b.placeBlock(b.map.exits[0]), false);
-  assert.equal(b.placeBlock(cell(15, 1)), true);
+  assert.equal(b.placeBlock(cell(15, 2)), true);
   assert.equal(b.blockWait, 3);
   b.sell(b.towers[0]);
   assert.equal(b.gold, 2270);
@@ -62,11 +79,11 @@ test("BOB uses one building, keeps earlier blocks and recharges after three clea
   assert.equal(b.blockWait, 1);
   b.start();
   assert.equal(b.blockWait, 1);
-  assert.equal(b.placeBlock(cell(15, 2)), false);
+  assert.equal(b.placeBlock(cell(15, 3)), false);
   while (b.running && !b.end) b.step(1 / 60);
   assert.equal(b.blockWait, 0);
-  assert.equal(b.placeBlock(cell(16, 1)), false, "cannot wall off the entrance");
-  assert.equal(b.placeBlock(cell(15, 2)), true);
+  assert.equal(b.placeBlock(cell(16, 2)), false, "cannot wall off the entrance");
+  assert.equal(b.placeBlock(cell(15, 3)), true);
   assert.equal(b.blocks.size, 2);
   assert.equal(b.blockWait, 3);
 });
@@ -157,7 +174,7 @@ test("BOB blocks support towers while keeping their roads closed", () => {
   const b = new Battle(0);
   b.gold = 2000;
   const bob = b.build(5, 0);
-  const p = cell(15, 1);
+  const p = cell(15, 2);
   assert.equal(b.build(0, p), undefined);
   assert.ok(b.placeBlock(p));
   const tower = b.build(0, p);

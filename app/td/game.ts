@@ -404,8 +404,10 @@ export class Battle {
       if (!this.towers.some((t) => t.kind === 5)) return "Build BOB first";
       if (this.running) return "Place blocks between waves";
       if (this.blockWait) return "BOB is recharging";
-      if (!this.map.road.has(p) || this.map.entries.includes(p) || this.map.exits.includes(p))
-        return "Choose a road tile away from the gates";
+      if (!this.map.road.has(p)) return "Choose a road tile";
+      const nearGate = (gate: number) => distance(p, gate) <= 1;
+      if (this.map.entries.some(nearGate) || this.map.exits.some(nearGate))
+        return "Leave one tile clear at each gate";
       if (this.blocks.has(p) || this.towerAt(p)) return "Tile occupied";
       const flow = this.routes(p);
       if (this.map.entries.some((n) => !isFinite(flow[n]))) return "Leave a route from every entrance";

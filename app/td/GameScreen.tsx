@@ -509,7 +509,9 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   }
   const preview = wavePlan(b.nextWave);
   const info =
-    kind === 7 ? "Choose a road tile. You can build on the block." : kind >= 0 ? items[kind].info : "";
+    kind === 7
+      ? "Leave one road tile clear after each entrance and before each exit. You can build on the block."
+      : kind >= 0 ? items[kind].info : "";
   const invalid = hover >= 0 && previewKind >= 0 ? b.invalid(previewKind, hover) : "";
   const consumer = !!b.uniqueTower(6);
   const lineup = [...new Set(preview.order)];
