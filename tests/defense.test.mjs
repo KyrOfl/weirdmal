@@ -175,7 +175,7 @@ test("only elves are fast and a slow effect temporarily lowers movement by one t
   }
 });
 
-test("the first three bosses arrive two seconds after the last escort, even on an empty road", () => {
+test("the first three bosses arrive half a second after the last escort, even on an empty road", () => {
   for (const w of [10, 20, 30]) {
     const plan = wavePlan(w);
     assert.ok(plan.escorts.length > wavePlan(w - 1).escorts.length);
@@ -195,7 +195,7 @@ test("the first three bosses arrive two seconds after the last escort, even on a
       b.step(1 / 60);
     }
     assert.deepEqual(arrivals.map(m => m.kind), [...plan.escorts, ...plan.bosses]);
-    assert.ok(Math.abs(arrivals.at(-1).time - arrivals.at(-2).time - 2) < 0.02);
+    assert.ok(Math.abs(arrivals.at(-1).time - arrivals.at(-2).time - 0.5) < 0.02);
     assert.equal(b.running, false);
   }
 });

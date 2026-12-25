@@ -469,7 +469,7 @@ export class Battle {
   private spawnNext() {
     for (let i = 0; i < this.plan.groupSize; i++) this.spawn(this.plan.order[this.spawned++]);
     const bossNext = this.plan.bosses.length && this.spawned === this.plan.escorts.length;
-    this.wait += bossNext ? 2 : this.plan.interval;
+    this.wait += bossNext ? 0.5 : this.plan.interval;
   }
 
   private spawn(kind: number) {
