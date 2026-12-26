@@ -7,6 +7,10 @@ import Game from "./GameScreen";
 
 export const metadata: Metadata = {
   title: "Orc Invasion · WeirdMal Tower Defense",
+  icons: {
+    icon: { url: "/defense/ship.png", type: "image/png", sizes: "32x32" },
+    apple: { url: "/defense/ship-apple.png", sizes: "180x180" },
+  },
   alternates: { canonical: "https://weirdmal.com/" },
   description:
     "Defend three worlds against 40 waves of space invaders. Build towers, unlock upgrades and repel the orc invasion.",
