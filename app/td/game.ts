@@ -1,3 +1,5 @@
+import type { Cue } from "./sound";
+
 export const size = 20;
 export const cell = (x: number, y: number) => y * size + x;
 export const xOf = (p: number) => p % size;
@@ -385,6 +387,7 @@ const adjacent = (p: number) => [p + 1, p + size, p - size, p - 1].filter((n) =>
 const footprint = (kind: number, p: number) => (kind < 5 ? [p] : [p, p + 1, p + size, p + size + 1]);
 
 export class Battle {
+  private onSound?: (cue: Cue) => void;
   map: Sector;
   readonly endless: boolean;
   private readonly dragonRoll: () => number;
@@ -440,6 +443,9 @@ export class Battle {
   }
   get blockWait() {
     return Math.max(0, this.blockReady - this.wave + Number(this.running));
+  }
+  setSound(handler?: (cue: Cue) => void) {
+    this.onSound = handler;
   }
   setPaused(value: boolean) {
     this.paused = value;
@@ -507,6 +513,7 @@ export class Battle {
     };
     this.towerHistory.push(t);
     this.towers.push(t);
+    this.onSound?.(kind === 5 ? "block" : kind === 6 ? "consumer" : "build");
     return t;
   }
 
@@ -523,6 +530,7 @@ export class Battle {
 
   private dragonFire() {
     const targets = this.towers.filter((t) => t.kind < 5);
+    if (targets.length) this.onSound?.("fire");
     for (let i = 0; i < 2 && targets.length; i++) {
       const [t] = targets.splice(Math.floor(this.dragonRoll() * targets.length), 1);
       this.removeTower(t);
@@ -540,6 +548,7 @@ export class Battle {
   placeBlock(p: number) {
     if (this.end || this.paused || this.invalid(7, p)) return false;
     this.blocks.add(p);
+    this.onSound?.("block");
     this.blockReady = this.wave + 3;
     this.flow = this.routes();
     this.detour = this.routes(-1, true);
@@ -566,6 +575,7 @@ export class Battle {
     t.level = level;
     t.shots = 0;
     t.killsAtUpgrade = t.kills;
+    this.onSound?.("upgrade");
   }
 
   start() {
@@ -613,7 +623,15 @@ export class Battle {
       exposure: new Map(),
       route,
     });
-    if (kind === 9) this.dragonFire();
+    if (kind === 7) {
+      this.onSound?.("squid");
+      this.onSound?.("rush");
+    } else if (kind === 8) {
+      this.onSound?.("giant");
+    } else if (kind === 9) {
+      this.onSound?.("dragon");
+      this.dragonFire();
+    }
   }
 
   private move(m: Enemy, dt: number) {
@@ -663,6 +681,7 @@ export class Battle {
       if (remaining > 0 && threshold > 0) {
         m.shieldsUsed++;
         m.shield = m.max * shieldFraction;
+        this.onSound?.("shield");
       }
     }
     if (m.hp > 0) return;
@@ -717,6 +736,7 @@ export class Battle {
         this.hit(source, m, m.max * ratio * 0.95 * falloff, 100);
       }
       this.effects.push({ x: tx, y: ty, tx, ty, kind: 2, life: 0.45 });
+      this.onSound?.("blast");
       return false;
     });
   }
@@ -766,12 +786,14 @@ export class Battle {
       t.cooldown = delay;
       t.shots++;
       this.effects.push({ x, y, tx: range, ty: 0, life: 0.48, kind: 4 });
+      this.onSound?.("freeze");
       return;
     }
     const target = this.findTarget(t, x, y, range);
     if (!target) return;
     t.cooldown = delay + remaining;
     t.shots++;
+    this.onSound?.(t.kind === 0 ? "arrow" : t.kind === 1 ? "laser" : t.kind === 2 ? "cannon" : "beam");
     const a = t.level === 2;
     if (t.kind === 2) {
       this.fireShell(t, target, x, y);
@@ -789,6 +811,7 @@ export class Battle {
     }
     if (t.kind === 0 && t.level === 3 && !target.immune) target.slow = 2;
     if (t.kind === 3 && a) {
+      this.onSound?.("burst");
       this.effects.push({ x: tx, y: ty, tx, ty, life: 0.32, kind: 8 });
       for (let i = 0; i < 3; i++) {
         const angle = ((i + this.random()) * Math.PI * 2) / 3;
@@ -826,7 +849,10 @@ export class Battle {
     this.wait -= dt;
     if (this.wait <= 0 && this.spawned < this.plan.order.length) this.spawnNext();
     for (const m of this.mobs) {
+      // Cannon prediction also calls move(), but only a real dash should make sound.
+      const wasSprinting = sprinting(m);
       this.move(m, dt);
+      if (!wasSprinting && sprinting(m)) this.onSound?.("rush");
       if (m.hp <= 0) {
         this.effects.push({ x: m.x, y: m.y, tx: m.x, ty: m.y, kind: 10, life: 1.2 });
         if (--this.lives === 0) {

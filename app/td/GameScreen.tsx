@@ -39,6 +39,7 @@ import {
 } from "./game";
 import { cup, dimensions, pixels, ship, units, weapons, type Sprite } from "./sprites";
 import { painter } from "./render";
+import { SoundPlayer } from "./sound";
 
 const key = (i: number, endless: boolean) => "weirdmal.orc-invasion." + i + (endless ? ".endless" : "");
 const number = (value: number) => value.toLocaleString("en-US");
@@ -82,6 +83,8 @@ const icons = {
   pause: "M6 4H9V20H6Z M15 4H18V20H15Z",
   arrow: "M3 12H20 M13 5L20 12L13 19",
   scout: "M2 5H8L12 7L16 5H22V18H16L12 20L8 18H2Z M12 7V20",
+  sound: "M3 9H7L12 5V19L7 15H3Z M15 9Q18 12 15 15 M18 6Q24 12 18 18",
+  mute: "M3 9H7L12 5V19L7 15H3Z M16 9L22 15 M22 9L16 15",
 };
 function Icon({ name }: { name: keyof typeof icons }) {
   return (
@@ -96,6 +99,81 @@ function Icon({ name }: { name: keyof typeof icons }) {
     >
       <path d={icons[name]} />
     </svg>
+  );
+}
+
+const soundKey = "weirdmal.orc-invasion.sound";
+const defaultVolume = 35;
+
+function useGameSound() {
+  const [player] = useState(() => new SoundPlayer());
+  const [settings, setSettings] = useState({ volume: defaultVolume, muted: false });
+  useEffect(() => {
+    let restored = { volume: defaultVolume, muted: false };
+    try {
+      const saved = JSON.parse(localStorage.getItem(soundKey) ?? "null");
+      if (Number.isInteger(saved?.volume) && saved.volume >= 0 && saved.volume <= 100) {
+        restored = { volume: saved.volume, muted: saved.muted === true };
+      }
+    } catch { /* Storage is optional. */ }
+    player.setVolume(restored.muted ? 0 : restored.volume / 100);
+    const frame = requestAnimationFrame(() => setSettings(restored));
+    const unlock = () => player.unlock();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("click", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("click", unlock);
+      window.removeEventListener("keydown", unlock);
+      player.dispose();
+    };
+  }, [player]);
+
+  function update(volume: number, muted: boolean) {
+    setSettings({ volume, muted });
+    player.setVolume(muted ? 0 : volume / 100);
+    if (!muted) player.unlock();
+    try {
+      localStorage.setItem(soundKey, JSON.stringify({ volume, muted }));
+    } catch { /* Keep the current session's settings. */ }
+  }
+  const silent = settings.muted || settings.volume === 0;
+  function toggle() {
+    update(settings.volume || defaultVolume, !silent);
+  }
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (!e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "m") toggle();
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  });
+  return { player, volume: settings.volume, silent, toggle, update };
+}
+type GameSound = ReturnType<typeof useGameSound>;
+
+function SoundControls({ sound }: { sound: GameSound }) {
+  const label = sound.silent ? "Unmute effects" : "Mute effects";
+  return (
+    <div className="sound-controls" data-silent={sound.silent}>
+      <button className="square" title={label + " (M)"} aria-label={label} aria-keyshortcuts="M" onClick={sound.toggle}>
+        <Icon name={sound.silent ? "mute" : "sound"} />
+      </button>
+      <input
+        type="range"
+        min="0"
+        max="100"
+        value={sound.volume}
+        aria-label="Sound effects volume"
+        aria-valuetext={sound.volume + "%"}
+        title={"Effects volume · " + sound.volume + "%"}
+        onChange={(e) => sound.update(e.target.valueAsNumber, false)}
+        onPointerUp={() => sound.player.play("build")}
+        onKeyUp={(e) => { if (e.key.startsWith("Arrow")) sound.player.play("build"); }}
+      />
+    </div>
   );
 }
 
@@ -139,6 +217,7 @@ function Guide({ close }: { close: () => void }) {
       <p>
         Start with three archers or a laser and an archer. Cover both routes on Ember Rift. Press <b>Space</b>{" "}
         to launch a wave or pause combat. <b>Esc</b> cancels a selection or opens the pause menu.
+        Press <b>M</b> to mute or unmute. The pause menu also has a volume slider.
       </p>
       <p>
         Select the wave number or press <b>W</b> to pause and scout upcoming enemies. Select a damage tower
@@ -198,10 +277,11 @@ function Guide({ close }: { close: () => void }) {
   );
 }
 
-function Menu({ play, endless, setEndless }: {
+function Menu({ play, endless, setEndless, sound }: {
   play: (i: number) => void;
   endless: boolean;
   setEndless: (value: boolean) => void;
+  sound: GameSound;
 }) {
   const [scores, setScores] = useState<number[]>([]);
   const [help, setHelp] = useState(false);
@@ -231,6 +311,7 @@ function Menu({ play, endless, setEndless }: {
           WeirdMal
         </div>
         <div className="row">
+          <SoundControls sound={sound} />
           <button className="manual" onClick={() => setHelp(true)}>
             <Icon name="help" />
             How to play
@@ -528,7 +609,13 @@ function CombatReport({ b }: { b: Battle }) {
   );
 }
 
-function Arena({ index, endless, leave }: { index: number; endless: boolean; leave: () => void }) {
+function Arena({ index, endless, leave, sound }: {
+  index: number;
+  endless: boolean;
+  leave: () => void;
+  sound: GameSound;
+}) {
+  const { player } = sound;
   const [b, setBattle] = useState(() => new Battle(index, endless));
   const [kind, pick] = useState(-1);
   const [selected, inspect] = useState<Tower>();
@@ -559,6 +646,7 @@ function Arena({ index, endless, leave }: { index: number; endless: boolean; lea
     change();
   }
   function scout(open: boolean) {
+    if (open) player.stop();
     b.setPaused(open);
     setScouting(open);
   }
@@ -582,6 +670,7 @@ function Arena({ index, endless, leave }: { index: number; endless: boolean; lea
     if (kind !== 7) pick(7);
   }
   function pause() {
+    if (!b.paused) player.stop();
     b.setPaused(!b.paused);
     change();
   }
@@ -627,6 +716,7 @@ function Arena({ index, endless, leave }: { index: number; endless: boolean; lea
   }
 
   useEffect(() => {
+    b.setSound(player.play);
     const draw = painter(surface.current!, b);
     let lastClear = 0;
     let frame = 0,
@@ -664,6 +754,7 @@ function Arena({ index, endless, leave }: { index: number; endless: boolean; lea
     }
     function hide() {
       if (document.hidden && b.wave && !b.end) {
+        player.stop();
         b.setPaused(true);
         change();
       }
@@ -671,14 +762,18 @@ function Arena({ index, endless, leave }: { index: number; endless: boolean; lea
     document.addEventListener("visibilitychange", hide);
     frame = requestAnimationFrame(tick);
     return () => {
+      b.setSound();
+      player.stop();
       cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", hide);
     };
-  }, [b, index, endless]);
+  }, [b, index, endless, player]);
 
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
       if (b.end || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target instanceof HTMLInputElement && e.target.type === "range") return;
+      if (e.code === "Space" && e.target instanceof Element && e.target.closest(".sound-controls")) return;
       if (scouting && e.key.toLowerCase() === "w") return scout(false);
       if (b.paused) return;
       if (e.key.toLowerCase() === "b") toggleBlock();
@@ -756,6 +851,7 @@ function Arena({ index, endless, leave }: { index: number; endless: boolean; lea
           <i>{"♥".repeat(3 - b.lives)}</i>
         </span>
         <span className="timer">{clock(b.time)}</span>
+        <SoundControls sound={sound} />
         <button className="square" aria-label="Pause" onClick={pause}>
           <Icon name="pause" />
         </button>
@@ -980,6 +1076,7 @@ function Arena({ index, endless, leave }: { index: number; endless: boolean; lea
             )}
           </div>
           {b.end && <CombatReport b={b} />}
+          {!b.end && <SoundControls sound={sound} />}
           {!b.end && (
             <button className="primary" onClick={pause}>
               Resume
@@ -998,13 +1095,14 @@ function Arena({ index, endless, leave }: { index: number; endless: boolean; lea
 }
 
 export default function Game() {
+  const sound = useGameSound();
   const [index, play] = useState(-1);
   const [endless, setEndless] = useState(false);
   return (
     <main className="td">
       {index < 0
-        ? <Menu play={play} endless={endless} setEndless={setEndless} />
-        : <Arena index={index} endless={endless} leave={() => play(-1)} />}
+        ? <Menu play={play} endless={endless} setEndless={setEndless} sound={sound} />
+        : <Arena index={index} endless={endless} leave={() => play(-1)} sound={sound} />}
     </main>
   );
 }
