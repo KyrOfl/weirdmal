@@ -216,12 +216,15 @@ export const items = [
 export const priorities = ["First", "Strong", "Fast"] as const;
 export type Priority = (typeof priorities)[number];
 export type Tower = {
+  id: number;
   p: number;
   kind: number;
   priority: Priority;
   level: number;
   shots: number;
+  damage: number;
   kills: number;
+  killsAtUpgrade: number;
   bonusGold: number;
   cooldown: number;
 };
@@ -246,7 +249,7 @@ export function threshold(t: Tower) {
   return t.level ? 50 : 25;
 }
 export function experience(t: Tower) {
-  return t.shots + (t.level === 1 && t.kills > 0 ? 3 : 0);
+  return t.shots + (t.level === 1 && t.kills > t.killsAtUpgrade ? 3 : 0);
 }
 
 export type Enemy = {
@@ -367,6 +370,8 @@ export class Battle {
   auto = false;
   countdown = 0;
   towers: Tower[] = [];
+  // Keep the original objects so shells landing after a sale still credit their source.
+  towerHistory: Tower[] = [];
   blocks = new Set<number>();
   blockReady = 0;
   mobs: Enemy[] = [];
@@ -378,7 +383,6 @@ export class Battle {
   spawned = 0;
   serial = 0;
   wait = 0;
-  kills = 0;
   private seed = 19;
 
   constructor(index: number) {
@@ -387,6 +391,12 @@ export class Battle {
     this.detour = this.routes(-1, true);
   }
 
+  get kills() {
+    return this.towerHistory.reduce((total, t) => total + t.kills, 0);
+  }
+  get damage() {
+    return this.towerHistory.reduce((total, t) => total + t.damage, 0);
+  }
   get score() {
     return this.end === "won" ? Math.floor((600 * this.lives * this.gold) / this.time) : 0;
   }
@@ -455,7 +465,12 @@ export class Battle {
   build(kind: number, p: number) {
     if (this.end || this.paused || kind > 6 || this.invalid(kind, p)) return;
     this.gold -= items[kind].cost;
-    const t: Tower = { kind, p, priority: "First", level: 0, shots: 0, kills: 0, bonusGold: 0, cooldown: 0 };
+    const t: Tower = {
+      id: this.towerHistory.length + 1,
+      kind, p, priority: "First", level: 0, shots: 0, damage: 0, kills: 0, killsAtUpgrade: 0,
+      bonusGold: 0, cooldown: 0,
+    };
+    this.towerHistory.push(t);
     this.towers.push(t);
     return t;
   }
@@ -500,7 +515,8 @@ export class Battle {
     if (t.level === 0 ? level !== 1 : level !== 2 && level !== 3) return;
     this.gold -= price;
     t.level = level;
-    t.shots = t.kills = 0;
+    t.shots = 0;
+    t.killsAtUpgrade = t.kills;
   }
 
   start() {
@@ -572,13 +588,14 @@ export class Battle {
 
   private hit(t: Tower, m: Enemy, damage: number, pierce: number) {
     if (m.hp <= 0) return;
-    m.hp -= damage * (1 - (monsters[m.kind].armor * (100 - pierce)) / 10000);
+    const dealt = Math.min(m.hp, damage * (1 - (monsters[m.kind].armor * (100 - pierce)) / 10000));
+    t.damage += dealt;
+    m.hp -= dealt;
     if (m.hp > 0) return;
     const consumer = this.uniqueTower(6);
     const reward = killReward(m.kind, this.wave, !!consumer, this.waveBonus);
     this.gold += reward;
     t.kills++;
-    this.kills++;
     this.effects.push({ x: m.x, y: m.y, tx: m.x, ty: m.y, life: 0.55, kind: 7, text: "+" + reward });
     if (consumer) {
       const bonus = reward - killReward(m.kind, this.wave, false);

@@ -38,6 +38,7 @@ import { painter } from "./render";
 
 const key = (i: number) => "weirdmal.orc-invasion." + i;
 const number = (value: number) => value.toLocaleString("en-US");
+const damageFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const clock = (s: number) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 const accent = (i: number) => ({ "--accent": maps[i].tint }) as CSSProperties;
 const boardCursors = ["ion-frost", "ion-ember", "ion-void"];
@@ -153,7 +154,8 @@ function Guide({ close }: { close: () => void }) {
       </p>
       <p>
         Select any tower or building to sell it for 60% of its cost, including upgrades. You can rebuild it
-        later. Selling BOB keeps its blocks and remaining cooldown.
+        later. Selling BOB keeps its blocks and remaining cooldown. The end-of-run report includes sold
+        towers and counts only HP removed after armor. Tower numbers follow build order.
       </p>
       <h3>Survive all 40 waves</h3>
       <p>
@@ -356,7 +358,7 @@ function Details({
     <div className="details">
       <div className="row">
         <Pixel art={weapons[t.kind]} />
-        <h3>{item.name}</h3>
+        <h3>{item.name} #{t.id}</h3>
       </div>
       {t.kind === 5 ? (
         <p>{b.blocks.size} permanent blocks · Build towers on top.</p>
@@ -433,6 +435,65 @@ function Attributes({ kind, level }: { kind: number; level: number }) {
       <span>{delay}s</span>
       {kind !== 4 && <span>{pierce}% pierce</span>}
     </div>
+  );
+}
+
+function CombatReport({ b }: { b: Battle }) {
+  const [sort, setSort] = useState<"damage" | "kills">("damage");
+  const towers = b.towerHistory.filter((t) => t.kind < 5);
+  if (!towers.length) return <p>No towers built this run.</p>;
+
+  towers.sort((a, b) => b[sort] - a[sort] || b.damage - a.damage || a.id - b.id);
+  const peak = towers[0][sort];
+  return (
+    <section className="combat-report" aria-label="Combat report">
+      <div className="report-heading">
+        <h3>Combat report</h3>
+        <strong>{damageFormat.format(b.damage)} damage</strong>
+      </div>
+      <div className="report-list" tabIndex={0} role="region" aria-label="Tower statistics">
+        <table aria-label="Damage and kills per tower">
+          <thead>
+            <tr>
+              <th scope="col">Tower</th>
+              {(["damage", "kills"] as const).map((field) => (
+                <th scope="col" key={field} aria-sort={sort === field ? "descending" : "none"}>
+                  <button onClick={() => setSort(field)}>
+                    {field === "damage" ? "Damage" : "Kills"}
+                    <span aria-hidden="true">{sort === field ? "↓" : "↕"}</span>
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {towers.map((t) => {
+              const item = items[t.kind];
+              const path = t.level >= 2 ? item.paths[t.level - 1].split(" · ")[0] : t.level ? "Upgraded" : "Base";
+              const position = String.fromCharCode(65 + xOf(t.p)) + (yOf(t.p) + 1);
+              return (
+                <tr key={t.id}>
+                  <th scope="row">
+                    <div className="report-tower">
+                      <Pixel art={weapons[t.kind]} width={28} />
+                      <div>
+                        {item.name} #{t.id}
+                        <small>
+                          {position} · {path}{!b.towers.includes(t) && <em> · Sold</em>}
+                        </small>
+                      </div>
+                    </div>
+                    <div className="report-bar" style={{ width: (peak ? (100 * t[sort]) / peak : 0) + "%" }} />
+                  </th>
+                  <td>{damageFormat.format(t.damage)}</td>
+                  <td>{number(t.kills)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
@@ -873,6 +934,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
               </>
             )}
           </div>
+          {b.end && <CombatReport b={b} />}
           {!b.end && (
             <button className="primary" onClick={pause}>
               Resume

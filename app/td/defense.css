@@ -415,6 +415,105 @@
 .td .summary {
   margin-top: 20px;
 }
+.td dialog:has(.combat-report) {
+  width: min(540px, 96vw);
+  max-height: 94svh;
+}
+.td .report-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.td .report-heading strong {
+  font-size: 14px;
+}
+.td .report-list {
+  max-height: clamp(150px, 94svh - 450px, 370px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #070b1f;
+  margin-bottom: 6px;
+}
+.td .report-list table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.td .report-list thead {
+  position: sticky;
+  top: 0;
+  background: #1c2546;
+  color: #d7dff9;
+  z-index: 1;
+}
+.td .report-list :is(th, td) {
+  text-align: right;
+  padding: 8px 10px;
+  border-bottom: 1px solid #293150;
+}
+.td .report-list th:first-child {
+  text-align: left;
+  position: relative;
+}
+.td .report-list thead th {
+  padding-block: 0;
+}
+.td dialog .report-list button {
+  justify-content: flex-end;
+  gap: 4px;
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-height: 36px;
+  background: transparent;
+}
+.td .report-list [aria-sort="descending"],
+.td .report-list button:hover {
+  color: var(--accent);
+}
+.td .report-tower {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.td .report-tower svg {
+  flex-shrink: 0;
+}
+.td .report-tower small {
+  display: block;
+  color: var(--muted);
+  font-weight: 500;
+}
+.td .report-tower em {
+  color: #ff9aaf;
+  font-style: normal;
+}
+.td .report-bar {
+  position: absolute;
+  inset: auto auto 0 0;
+  height: 2px;
+  background: var(--accent);
+}
+@media (max-width: 500px) {
+  .td .report-list table {
+    font-size: 12px;
+  }
+  .td .report-list :is(th, td) {
+    padding-inline: 5px;
+  }
+  .td .report-tower {
+    gap: 5px;
+  }
+  .td .report-tower svg {
+    width: 20px;
+  }
+}
 .td .arena {
   width: min(100% - 32px, 1120px, calc(100svh + 212px));
   margin: auto;

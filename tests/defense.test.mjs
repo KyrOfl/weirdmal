@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   Battle,
   cannonDamageMultiplier,
+  enemyHealth,
   monsters,
   stats,
   experience,
@@ -455,6 +456,71 @@ test("Burst shows one main beam, one impact and three fragments", () => {
   );
 });
 
+test("damage excludes armor and overkill, and lifetime kills survive XP resets", () => {
+  const b = new Battle(0);
+  b.gold = 1000;
+  const archer = b.build(0, 0);
+  const laser = b.build(1, 1);
+  b.start();
+  const m = b.mobs[0];
+  m.kind = 3; // 50% armor
+  m.hp = 50;
+  b.hit(laser, m, 25, 30);
+  assert.equal(laser.damage, 16.25);
+  b.hit(archer, m, 100, 0);
+  b.hit(laser, m, 25, 30);
+  assert.equal(archer.damage, 33.75);
+  assert.equal(laser.kills, 0);
+  assert.equal(b.damage, 50);
+  assert.equal(b.kills, 1);
+  archer.shots = 25;
+  b.upgrade(archer, 1);
+  assert.equal(archer.kills, 1);
+  assert.equal(experience(archer), 0);
+  b.hit(archer, { ...m, hp: 10 }, 45, 0);
+  assert.equal(experience(archer), 3);
+  archer.shots = 47;
+  b.upgrade(archer, 2);
+  assert.equal(archer.level, 2);
+  assert.equal(archer.kills, 2);
+  assert.equal(archer.damage, 43.75);
+});
+
+test("a sold cannon keeps credit for shells in flight after a same-tile replacement", () => {
+  const b = new Battle(0);
+  b.gold = 1000;
+  const cannon = b.build(2, cell(12, 1));
+  b.start();
+  const m = b.mobs[0];
+  m.freeze = 5;
+  m.hp = 20;
+  b.step(1 / 60);
+  assert.equal(b.shells.length, 1);
+  b.sell(cannon);
+  const replacement = b.build(2, cannon.p);
+  b.step(1 / 60);
+  for (let i = 0; i < 60 && !b.kills; i++) b.step(1 / 60);
+  assert.deepEqual(b.towerHistory.map(t => [t.id, t.damage, t.kills]), [[1, 20, 1], [2, 0, 0]]);
+  assert.equal(b.towerAt(cannon.p), replacement);
+  assert.equal(b.damage, 20);
+  assert.equal(b.kills, 1);
+  const fresh = new Battle(0);
+  assert.equal(fresh.towerHistory.length, 0);
+  assert.equal(fresh.damage, 0);
+  assert.equal(fresh.kills, 0);
+});
+
+test("a defeat retains damage but awards no kills for enemies that escaped", () => {
+  const b = new Battle(2);
+  const archer = b.build(0, 0);
+  b.start();
+  b.hit(archer, b.mobs[0], 30, 0);
+  for (let i = 0; i < 2000 && !b.end; i++) b.step(1 / 60);
+  assert.equal(b.end, "lost");
+  assert.equal(b.damage, 30);
+  assert.equal(b.kills, 0);
+});
+
 test("target priorities respect range, live speed and distance to the exit", () => {
   const b = new Battle(0);
   const archer = b.build(0, cell(14, 1));
@@ -585,6 +651,15 @@ openings.forEach(([laser, archer], i) =>
     }
     assert.equal(b.end, "won", "wave " + b.wave);
     assert.equal(b.wave, 40);
+    let spawned = 0, hp = 0;
+    for (let wave = 1; wave <= 40; wave++) {
+      const plan = wavePlan(wave);
+      spawned += plan.order.length;
+      for (const kind of plan.order) hp += enemyHealth(kind, wave, plan.scale);
+    }
+    assert.equal(b.kills, spawned - (3 - b.lives));
+    assert.ok(b.damage <= hp + 0.00001);
+    if (b.lives === 3) assert.ok(Math.abs(b.damage - hp) < 0.00001);
     assert.equal(b.score, Math.floor((600 * b.lives * b.gold) / b.time));
   }),
 );
