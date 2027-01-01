@@ -16,18 +16,21 @@ import {
   consumerWaveCap,
   enemyHealth,
   finalHpMultiplier,
+  iceImmune,
   killReward,
   refund,
   experience,
   items,
   maps,
   monsters,
+  priorities,
   size,
   stats,
   threshold,
   wavePlan,
   xOf,
   yOf,
+  type Priority,
   type Tower,
 } from "./game";
 import { cup, dimensions, pixels, ship, units, weapons, type Sprite } from "./sprites";
@@ -67,6 +70,7 @@ const icons = {
   close: "M4 4L20 20 M20 4L4 20",
   pause: "M6 4H9V20H6Z M15 4H18V20H15Z",
   arrow: "M3 12H20 M13 5L20 12L13 19",
+  scout: "M2 5H8L12 7L16 5H22V18H16L12 20L8 18H2Z M12 7V20",
 };
 function Icon({ name }: { name: keyof typeof icons }) {
   return (
@@ -125,11 +129,21 @@ function Guide({ close }: { close: () => void }) {
         Start with three archers or a laser and an archer. Cover both routes on Ember Rift. Press <b>Space</b>{" "}
         to launch a wave or pause combat. <b>Esc</b> cancels a selection or opens the pause menu.
       </p>
+      <p>
+        Select the wave number or press <b>W</b> to pause and scout upcoming enemies. Select a damage tower
+        and press <b>T</b> or use the targeting buttons. First aims closest to the exit, Strong picks the
+        most HP left and Fast picks the highest current speed. Ties go to the enemy closest to the exit.
+        Cannons skip enemies expected to escape before the shell lands.
+      </p>
       <h3>Upgrade and adapt</h3>
       <p>
         Select a tower marked <b>+</b> and press <b>U</b> to upgrade. Each shot or pulse earns 1 XP. The first
         upgrade needs 25 XP. Specialization needs 50 more XP, with a 3 XP bonus for the first kill. Press{" "}
         <b>U</b> then <b>1</b> or <b>2</b> to pick a path. Freeze has one upgrade.
+      </p>
+      <p>
+        Twin arrows send the second arrow to another target if the first kills. For lasers, Overclock
+        deals more sustained damage against light armor. Heavy beam wins against armor above 55%.
       </p>
       <p>
         BOB grants a permanent roadblock every three cleared waves, starting immediately. Press <b>B</b> between
@@ -227,6 +241,10 @@ function Menu({ play }: { play: (i: number) => void }) {
             <button className="sector" key={m.name} style={accent(i)} onClick={() => play(i)}>
               <span className="scene" style={{ backgroundPositionX: i * 50 + "%" }} />
               <span className="mapId">Map 0{i + 1}</span>
+              <span className="difficulty">
+                {[1, 2, 3].map((n) => <i key={n} className={n <= i + 1 ? "lit" : ""} />)}
+                {["Easy", "Normal", "Hard"][i]}
+              </span>
               <span className="mapDetail">
                 <span className="mapName">{m.name}</span>
                 <span className="record">
@@ -246,16 +264,90 @@ function Menu({ play }: { play: (i: number) => void }) {
   );
 }
 
+function Scout({ b, close }: { b: Battle; close: () => void }) {
+  const [wave, setWave] = useState(b.nextWave);
+  const plan = wavePlan(wave);
+  const kinds = [...new Set(plan.order)];
+  const gold = plan.order.reduce((sum, k) => sum + killReward(k, wave, false), 0);
+  const bonus = b.uniqueTower(6) ? Math.min(consumerWaveCap, gold * consumerPercent / 100) : 0;
+  const nextBoss = Math.min(40, (Math.floor(wave / 10) + 1) * 10);
+  return (
+    <Modal title="Scout waves" close={close}>
+      <button className="square dismiss" aria-label="Close" onClick={close}>
+        <Icon name="close" />
+      </button>
+      <div className="wave-nav">
+        <button
+          className="square"
+          aria-label="Previous wave"
+          disabled={wave === b.nextWave}
+          onClick={() => setWave(wave - 1)}
+        >
+          <Icon name="arrow" />
+        </button>
+        <h3>Wave {wave} / 40</h3>
+        <button className="square" aria-label="Next wave" disabled={wave === 40} onClick={() => setWave(wave + 1)}>
+          <Icon name="arrow" />
+        </button>
+      </div>
+      <div className="wave-jumps">
+        <button disabled={wave === b.nextWave} onClick={() => setWave(b.nextWave)}>
+          Current · {b.nextWave}
+        </button>
+        <button disabled={wave === 40} onClick={() => setWave(nextBoss)}>
+          {nextBoss === 40 ? "Finale" : "Next boss"} · {nextBoss}
+        </button>
+      </div>
+      <div className="scout-summary">
+        {plan.order.length} enemies · <b>{number(gold + bonus)} gold</b> for all kills
+      </div>
+      {kinds.map((k) => {
+        const m = monsters[k];
+        return (
+          <div className="scout-unit" key={k}>
+            <Pixel art={units[k]} width={36} />
+            <div>
+              <strong>{m.name} ×{plan.order.filter((n) => n === k).length}</strong>
+              <div>{number(enemyHealth(k, wave, plan.scale))} HP · {m.armor}% armor · {m.speed} tiles/s</div>
+              {m.cannonResistance && (
+                <div className="trait">
+                  Boss · {m.cannonResistance * 100}% cannon resist
+                  {iceImmune(k, wave) && " · Ice immune"}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      <p>
+        {wave === 40 ? "Three groups of three bosses, two seconds apart."
+          : plan.bosses.length ? "The boss follows the last escort by half a second."
+          : kinds.some((k) => monsters[k].armor) ? "Armor reduces damage. Use piercing lasers or cannons."
+          : "Cover long stretches of the road to get more shots per tower."}
+      </p>
+      <button className="primary" onClick={close}>Back to defense</button>
+    </Modal>
+  );
+}
+
+const priorityHints = {
+  First: "Closest to the exit",
+  Strong: "Most health remaining",
+  Fast: "Highest current speed",
+};
+
 function Details({
   b,
   t,
   choosing,
   upgrade,
+  target,
 }: {
   b: Battle;
   t: Tower;
   choosing: boolean;
   upgrade: (level: number) => void;
+  target: (priority: Priority) => void;
 }) {
   const item = items[t.kind],
     price = item.upgrades[t.level];
@@ -277,6 +369,21 @@ function Details({
       ) : (
         <>
           <Attributes kind={t.kind} level={t.level} />
+          {t.kind < 4 && (
+            <div className="targeting" role="group" aria-label="Target priority">
+              <kbd>T</kbd>
+              {priorities.map((priority) => (
+                <button
+                  key={priority}
+                  title={priorityHints[priority]}
+                  aria-pressed={t.priority === priority}
+                  onClick={() => target(priority)}
+                >
+                  {priority}
+                </button>
+              ))}
+            </div>
+          )}
           {price ? (
             <>
               <p>
@@ -339,6 +446,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   const [note, say] = useState("");
   const [help, setHelp] = useState(false);
   const [saved, setSaved] = useState(true);
+  const [scouting, setScouting] = useState(false);
   const [best, setBest] = useState(() => readBest(index));
   const [, change] = useReducer((v) => v + 1, 0);
   const surface = useRef<HTMLCanvasElement>(null);
@@ -353,6 +461,14 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
     if (selected) b.upgrade(selected, level);
     setChoosing(false);
     change();
+  }
+  function target(priority: Priority) {
+    if (selected) b.setPriority(selected, priority);
+    change();
+  }
+  function scout(open: boolean) {
+    b.setPaused(open);
+    setScouting(open);
   }
   function clear() {
     setChoosing(false);
@@ -464,8 +580,13 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
 
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if (b.end || b.paused || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (b.end || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (scouting && e.key.toLowerCase() === "w") return scout(false);
+      if (b.paused) return;
       if (e.key.toLowerCase() === "b") toggleBlock();
+      else if (e.key.toLowerCase() === "w") scout(true);
+      else if (e.key.toLowerCase() === "t" && selected)
+        target(priorities[(priorities.indexOf(selected.priority) + 1) % priorities.length]);
       else if (e.key.toLowerCase() === "u" && selected && b.canUpgrade(selected)) {
         if (selected.level === 0) upgrade(1);
         else setChoosing(true);
@@ -507,7 +628,8 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
     setTab(0);
     setBattle(new Battle(index));
   }
-  const preview = wavePlan(b.nextWave);
+  const preview = b.running ? b.plan : wavePlan(b.nextWave);
+  const queued = b.running ? preview.order.slice(b.spawned) : preview.order;
   const info =
     kind === 7
       ? "Leave one road tile clear after each entrance and before each exit. You can build on the block."
@@ -523,9 +645,10 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
     <div className="arena" style={accent(index)}>
       <div className="hud">
         <h2>{b.map.name}</h2>
-        <span>
+        <button className="wave-button" title="Scout waves (W)" aria-haspopup="dialog" onClick={() => scout(true)}>
+          <Icon name="scout" />
           Wave <b>{b.nextWave} / 40</b>
-        </span>
+        </button>
         <span className="money">
           Gold <b>{number(b.gold)}</b>
         </span>
@@ -636,7 +759,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
             )}
             {selected ? (
               <>
-                <Details t={selected} b={b} choosing={choosing} upgrade={upgrade} />
+                <Details t={selected} b={b} choosing={choosing} upgrade={upgrade} target={target} />
                 <button
                   className="sell"
                   title="Refund 60% of the purchase price and paid upgrades"
@@ -662,13 +785,13 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
                 {lineup.map((k) => {
                   const total = preview.bosses.filter((kind) => kind === k).length;
                   const active = b.running ? b.mobs.filter((m) => m.kind === k) : [];
-                  const queued = b.running ? b.plan.order.slice(b.spawned).filter((kind) => kind === k).length : total;
+                  const pending = queued.filter((kind) => kind === k).length;
                   const perBoss = enemyHealth(k, b.nextWave, preview.scale);
-                  const hp = Math.ceil(active.reduce((sum, m) => sum + m.hp, queued * perBoss));
+                  const hp = Math.ceil(active.reduce((sum, m) => sum + m.hp, pending * perBoss));
                   return (
                     <div className="boss" key={k}>
                       <Pixel art={units[k]} width={25} />
-                      <span>{monsters[k].name} ×{active.length + queued}</span>
+                      <span>{monsters[k].name} ×{active.length + pending}</span>
                       <progress aria-label={monsters[k].name + " total health"} value={hp} max={perBoss * total} />
                       {number(hp)}
                     </div>
@@ -678,15 +801,18 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
             ) : (
               <>
                 <h3>
-                  {b.running ? "In combat" : "Incoming"} · {preview.order.length}{" "}
-                  enemies
+                  {b.running ? "In combat · " + b.remaining + " left" : "Incoming · " + preview.order.length + " enemies"}
                 </h3>
                 <div className="lineup">
-                  {lineup.map((k) => (
-                    <span key={k} title={monsters[k].name}>
-                      <Pixel art={units[k]} width={29} />
-                    </span>
-                  ))}
+                  {lineup.map((k) => {
+                    const count = b.mobs.filter((m) => m.kind === k).length + queued.filter((n) => n === k).length;
+                    return (
+                      <span key={k} title={monsters[k].name} className={count ? "" : "cleared"}>
+                        <Pixel art={units[k]} width={28} />
+                        ×{count}
+                      </span>
+                    );
+                  })}
                 </div>
                 <p>
                   {!b.wave
@@ -727,7 +853,8 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
           </div>
         </aside>
       </div>
-      {(b.paused || b.end) && !help && (
+      {scouting && <Scout b={b} close={() => scout(false)} />}
+      {(b.paused || b.end) && !help && !scouting && (
         <Modal
           title={b.end ? (won ? "Sector defended" : "Sector lost") : "Paused"}
           close={b.end ? leave : pause}

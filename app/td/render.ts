@@ -5,10 +5,10 @@ const tile = 48;
 const side = tile * size;
 const cache = new Map<Sprite, HTMLCanvasElement>();
 
-function drawArrow(c: CanvasRenderingContext2D, x: number, y: number, tx: number, ty: number, life: number) {
+function drawArrow(c: CanvasRenderingContext2D, x: number, y: number, tx: number, ty: number, life: number, twin = false) {
   const dx = tx - x, dy = ty - y;
   // Bend perpendicular to the shot so vertical arrows also follow a shallow arc.
-  const bend = dx < 0 ? 0.1 : -0.1;
+  const bend = (dx < 0 ? 0.1 : -0.1) * (twin ? -1 : 1);
   const bx = -dy * bend, by = dx * bend;
   const t = Math.min(1, (0.16 - life) / 0.11);
   const arc = 4 * t * (1 - t);
@@ -16,7 +16,7 @@ function drawArrow(c: CanvasRenderingContext2D, x: number, y: number, tx: number
   c.save();
   const trail = c.createLinearGradient(x, y, tx, ty);
   trail.addColorStop(0, "#367aff20");
-  trail.addColorStop(1, "#51baff");
+  trail.addColorStop(1, twin ? "#cd9fff" : "#51baff");
   c.strokeStyle = trail;
   c.lineWidth = 3;
   c.beginPath();
@@ -28,7 +28,7 @@ function drawArrow(c: CanvasRenderingContext2D, x: number, y: number, tx: number
   const slope = 4 * (1 - 2 * t);
   c.translate(px, py);
   c.rotate(Math.atan2(dy + by * slope, dx + bx * slope));
-  c.fillStyle = "#328aff";
+  c.fillStyle = twin ? "#b075ff" : "#328aff";
   c.fillRect(-21, -2, 15, 4);
   c.fillStyle = "#a4e4ff";
   c.fillRect(-17, -1, 13, 2);
@@ -121,25 +121,38 @@ function terrain(b: Battle) {
   bg.width = bg.height = side;
   const c = bg.getContext("2d")!;
   const { road, tint, entries, exits } = b.map;
+  const frost = b.map.name === "Frost Coil";
+  const ember = b.map.name === "Ember Rift";
+  const ground = c.createLinearGradient(0, 0, side * 0.7, side);
+  ground.addColorStop(0, frost ? "#102a45" : ember ? "#391e30" : "#271944");
+  ground.addColorStop(0.55, "#080c21");
+  ground.addColorStop(1, frost ? "#0e2338" : ember ? "#2e1828" : "#201a3e");
+  c.fillStyle = ground;
+  c.fillRect(0, 0, side, side);
   for (let p = 0; p < size * size; p++) {
     const x = xOf(p) * tile,
       y = yOf(p) * tile;
     const seed = Math.floor(Math.abs(Math.sin(p * 29 + 17)) * 10003) % 97;
-    c.fillStyle = "#090d21";
-    c.fillRect(x, y, tile, tile);
     if (road.has(p)) {
-      c.fillStyle = tint + "50";
+      c.fillStyle = frost ? "#165575" : ember ? "#863d32" : "#573a8c";
       c.fillRect(x, y, tile, tile);
       c.fillStyle = "#ffffff0b";
       c.fillRect(x + 1, y + 1, tile - 2, tile - 2);
-      c.fillStyle = tint;
       for (const [d, dx, dy, w, h] of [
         [-1, 0, 0, 3, 48],
         [1, 45, 0, 3, 48],
         [-size, 0, 0, 48, 3],
         [size, 0, 45, 48, 3],
       ]) {
-        if (!road.has(p + d)) c.fillRect(x + dx, y + dy, w, h);
+        if (road.has(p + d)) continue;
+        const sx = d === 1 ? -1 : d === -1 ? 1 : 0;
+        const sy = d === size ? -1 : d === -size ? 1 : 0;
+        c.fillStyle = "#06071e99";
+        c.fillRect(x + dx + 3 * sx, y + dy + 3 * sy, w, h);
+        c.fillStyle = tint;
+        c.fillRect(x + dx, y + dy, w, h);
+        c.fillStyle = "#ffffff99";
+        c.fillRect(x + dx + (sy ? 4 : 0), y + dy + (sx ? 4 : 0), sx ? w : 10, sy ? h : 10);
       }
       const gate = entries.includes(p) || exits.includes(p);
       if (gate || ((xOf(p) + yOf(p)) % 4 === 0 && isFinite(b.flow[p]))) {
@@ -162,13 +175,14 @@ function terrain(b: Battle) {
         }
       }
     } else {
-      c.fillStyle = tint + (seed % 4 === 0 ? "1d" : "14");
+      c.fillStyle = tint + (seed % 4 === 0 ? "19" : "0d");
       c.fillRect(x + 1, y + 1, 46, 46);
       c.fillStyle = tint + "20";
       c.fillRect(x + 1, y + 1, 46, 2);
       c.fillRect(x + 1, y + 1, 2, 46);
-      c.fillStyle = tint + "08";
-      c.fillRect(x + 4, y + 4, 40, 40);
+      c.fillStyle = "#03031755";
+      c.fillRect(x + 3, y + 44, 44, 3);
+      c.fillRect(x + 44, y + 3, 3, 41);
       if (seed < 18) {
         for (let i = 0; i < 5; i++) {
           const u = x + 6 + ((seed * i * 3) % 29),
@@ -181,8 +195,25 @@ function terrain(b: Battle) {
       }
       c.fillStyle = tint + "32";
       c.fillRect(x + 2, y + 2, 3, 3);
-      if (seed % 13 === 0 || seed === 11) {
-        // Faceted mineral clusters embedded in buildable terrain.
+      if (seed % 13 !== 0 && seed !== 11) continue;
+      if (ember) {
+        // Lava cracks below the plates.
+        for (let j = 0; j < 11; j++) {
+          const u = x + 5 + j * 3, v = y + 29 - j + Math.round(5 * Math.sin(seed + j));
+          c.fillStyle = "#ff461b30";
+          c.fillRect(u - 3, v - 4, 9, 12);
+          c.fillStyle = j % 3 ? "#eb592e" : "#ffb14d";
+          c.fillRect(u, v, 3, 5);
+        }
+      } else if (!frost) {
+        for (const [u, v, r] of [[15, 16, 8], [31, 30, 5]]) {
+          c.fillStyle = "#a887e055";
+          c.fillRect(x + u - r, y + v - 2, 2 * r, 4);
+          c.fillRect(x + u - 2, y + v - r, 4, 2 * r);
+          c.fillStyle = "#ecd7ffbd";
+          c.fillRect(x + u - 2, y + v - 2, 4, 4);
+        }
+      } else {
         for (const [u, v, h] of [
           [10, 36, 14],
           [26, 33, 20],
@@ -190,12 +221,12 @@ function terrain(b: Battle) {
         ]) {
           for (let j = 0; j < h; j += 3) {
             const w = j < 3 ? 2 : j < 7 ? 4 : 6;
-            c.fillStyle = tint + (j < h * 0.45 ? "55" : "36");
+            c.fillStyle = tint + (j < h * 0.45 ? "99" : "55");
             c.fillRect(x + u - w, y + v - h + j, w, 3);
             c.fillStyle = tint + "22";
             c.fillRect(x + u, y + v - h + j, w, 3);
           }
-          c.fillStyle = tint + "77";
+          c.fillStyle = "#dcffff";
           c.fillRect(x + u - 2, y + v - h, 4, 3);
         }
       }
@@ -244,6 +275,12 @@ export function painter(canvas: HTMLCanvasElement, b: Battle) {
         y = yOf(t.p) * tile;
       c.fillStyle = t.level === 3 ? "#ffab43" : "#55eaff";
       for (let j = 0; j < Math.min(2, t.level); j++) c.fillRect(x + 4 + j * 10, y + 39, 8, 6);
+      if (t.kind < 5 && t.shots && experience(t) < threshold(t) && t.level < (t.kind === 4 ? 1 : 2)) {
+        c.fillStyle = "#050b21";
+        c.fillRect(x + 2, y + 42, 44, 6);
+        c.fillStyle = "#91ff87";
+        c.fillRect(x + 3, y + 43, Math.ceil(42 * experience(t) / threshold(t)), 4);
+      }
       if (
         (t.kind < 5 && t.level < (t.kind === 4 ? 1 : 2) && experience(t) >= threshold(t)) ||
         (t.kind === 5 && !b.blockWait && !b.running)
@@ -258,19 +295,25 @@ export function painter(canvas: HTMLCanvasElement, b: Battle) {
     const p = kind >= 0 ? hover : (selected?.p ?? hover);
     if (p >= 0) {
       const k = kind >= 0 ? kind : selected?.kind;
-      const color = kind >= 0 && b.invalid(kind, p) ? "#ff676d" : "#97fdff";
+      const color = kind >= 0 && b.invalid(kind, p) ? "#ff676d" : "#a8ffdf";
       const x = xOf(p) * tile,
         y = yOf(p) * tile,
         n = k === 5 || k === 6 ? 96 : 48;
       if (k !== undefined && k < 5) {
         const r = stats(k, selected?.level ?? 0).range;
-        c.fillStyle = color + "21";
+        c.fillStyle = color + "15";
         c.strokeStyle = color;
         c.lineWidth = 2;
         c.beginPath();
         c.arc(x + 24, y + 24, r * tile, 0, Math.PI * 2);
         c.fill();
         c.stroke();
+        // Mark road tiles whose centers are within firing range.
+        c.fillStyle = color + "55";
+        for (const q of b.map.road) {
+          if (!Number.isFinite(b.flow[q]) || (xOf(q) - xOf(p)) ** 2 + (yOf(q) - yOf(p)) ** 2 > r ** 2) continue;
+          c.fillRect(xOf(q) * tile + 5, yOf(q) * tile + 5, tile - 10, tile - 10);
+        }
       }
       if (kind >= 0) {
         c.globalAlpha = 0.7;
@@ -307,7 +350,7 @@ export function painter(canvas: HTMLCanvasElement, b: Battle) {
         y = e.y * tile;
       c.globalAlpha = Math.min(1, e.life * 10);
       if (e.kind === 0) {
-        drawArrow(c, x, y, e.tx * tile, e.ty * tile, e.life);
+        drawArrow(c, x, y, e.tx * tile, e.ty * tile, e.life, e.twin);
       } else if (e.kind === 2 || e.kind === 8) {
         impact(c, x, y, e.life, e.kind === 8);
       } else if (e.kind === 9) {
@@ -328,20 +371,51 @@ export function painter(canvas: HTMLCanvasElement, b: Battle) {
         const t = e.life / 0.35;
         c.fillStyle = "#ff74c8";
         c.fillRect(x * t + e.tx * tile * (1 - t), y * t + e.ty * tile * (1 - t), 9, 9);
+      } else if (e.kind === 10) {
+        const top = y - 45 - (1.2 - e.life) * 55;
+        c.globalAlpha = Math.min(1, e.life * 3);
+        c.fillStyle = "#47102c";
+        c.fillRect(side - 143, top, 138, 42);
+        c.fillStyle = "#ff557a";
+        c.fillRect(side - 10, top, 5, 42);
+        c.font = "bold 28px monospace";
+        c.fillStyle = "#ffd1df";
+        c.fillText("-1 LIFE", side - 75, top + 31);
       } else if (e.kind !== 7) {
-        c.strokeStyle = e.kind === 1 ? "#ff485e" : "#62fcff";
-        c.lineWidth = 4;
+        const color = e.kind === 1 ? "#ff365c" : "#52ecff";
         c.beginPath();
         c.moveTo(x, y);
         c.lineTo(e.tx * tile, e.ty * tile);
+        c.strokeStyle = color + "55";
+        c.lineWidth = 12;
+        c.stroke();
+        c.strokeStyle = color;
+        c.lineWidth = 6;
+        c.stroke();
+        c.strokeStyle = "#fff";
+        c.lineWidth = 2;
         c.stroke();
         c.fillStyle = "#fff";
         c.fillRect(e.tx * tile - 4, e.ty * tile - 4, 9, 9);
       }
       if (e.text) {
-        c.font = "bold 20px monospace";
+        const f = 1 - e.life / 0.55;
+        c.fillStyle = "#ffd45b";
+        for (let i = 0; i < 7; i++) {
+          const angle = i * Math.PI * 2 / 7;
+          const d = 8 + Math.sqrt(f) * 32;
+          const s = 7 * (1 - f);
+          c.fillRect(x + d * Math.cos(angle), y + d * Math.sin(angle) + 22 * f * f, s, s);
+        }
+        c.font = "bold 23px monospace";
+        c.strokeStyle = "#0e0e22";
+        c.lineWidth = 5;
+        const labelY = Math.max(22, y - 14 - f * 36);
+        const margin = c.measureText(e.text).width / 2 + 3;
+        const labelX = Math.min(side - margin, Math.max(margin, x));
+        c.strokeText(e.text, labelX, labelY);
         c.fillStyle = "#ffde6e";
-        c.fillText(e.text, x, Math.max(20, y - 12 - (0.55 - e.life) * 50));
+        c.fillText(e.text, labelX, labelY);
       }
       c.globalAlpha = 1;
     }

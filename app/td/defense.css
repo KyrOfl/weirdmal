@@ -218,7 +218,8 @@
   background: linear-gradient(transparent 46%, #04081c40 61%, #060a21e6 79%, #06091cfb 100%);
   z-index: 0;
 }
-.td .mapId {
+.td .mapId,
+.td .difficulty {
   text-transform: uppercase;
   position: absolute;
   left: 6%;
@@ -230,6 +231,28 @@
   color: var(--accent);
   border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
   border-radius: 4px;
+}
+.td .difficulty {
+  left: auto;
+  right: 6%;
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+}
+.td .difficulty i {
+  width: 4px;
+  height: 6px;
+  background: #414762;
+}
+.td .difficulty i:nth-child(2) {
+  height: 10px;
+}
+.td .difficulty i:last-child {
+  height: 14px;
+  margin-right: 4px;
+}
+.td .difficulty .lit {
+  background: currentColor;
 }
 .td .mapDetail {
   position: absolute;
@@ -306,6 +329,73 @@
   position: absolute;
   right: 20px;
   top: 23px;
+}
+.td .wave-button {
+  min-height: 36px;
+  padding: 0 10px;
+  gap: 6px;
+  font-weight: 500;
+}
+.td .wave-button svg,
+.td .scout-summary b {
+  color: var(--accent);
+}
+.td dialog:has(.wave-nav) {
+  margin: max(6svh, (100svh - 740px) / 2) auto auto;
+}
+.td .wave-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 20px 0 10px;
+}
+.td .wave-nav button:first-child svg {
+  transform: rotate(180deg);
+}
+.td .wave-nav h3 {
+  font: 30px var(--arcade);
+  text-transform: uppercase;
+}
+.td .wave-nav :disabled {
+  opacity: 0.4;
+}
+.td .wave-jumps {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.td .wave-jumps button {
+  font-size: 13px;
+  padding: 0 4px;
+  min-height: 34px;
+  flex: 1;
+}
+.td .wave-jumps button:enabled {
+  color: var(--accent);
+}
+.td .scout-summary {
+  text-align: center;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+.td .scout-unit {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  color: #c6cce3;
+  font-size: 13px;
+}
+.td .scout-unit svg {
+  flex-shrink: 0;
+}
+.td .scout-unit strong {
+  color: white;
+  font-size: 16px;
+}
+.td .trait {
+  color: #ff9aaf;
 }
 .td .primary {
   background: var(--accent);
@@ -482,6 +572,33 @@
   font-size: 12px;
   align-items: center;
   margin-top: 8px;
+}
+.td .lineup {
+  gap: 6px;
+}
+.td .lineup span {
+  width: 40px;
+  display: grid;
+  grid-template-rows: 32px auto;
+  justify-items: center;
+  align-items: end;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.td .lineup .cleared {
+  opacity: 0.35;
+}
+.td .targeting {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.td .targeting button {
+  flex: 1;
+  min-height: 30px;
+  font-size: 13px;
+  padding: 0 4px;
 }
 .td .cancel {
   position: absolute;
@@ -721,10 +838,16 @@
   .td .sector::before {
     background: linear-gradient(90deg, #050922f0, #080c2580 54%, transparent);
   }
-  .td .mapId {
-    left: 5%;
+  .td .mapId,
+  .td .difficulty {
     top: 10%;
     font-size: 16px;
+  }
+  .td .mapId {
+    left: 5%;
+  }
+  .td .difficulty {
+    right: 5%;
   }
   .td .mapDetail {
     left: 5%;
@@ -757,6 +880,19 @@
   .td .hud h2 {
     display: none;
   }
+  .td .wave-button {
+    padding: 0 5px;
+    gap: 4px;
+  }
+  .td .wave-button svg {
+    width: 16px;
+  }
+  .td dialog {
+    padding: 20px 16px;
+  }
+  .td dialog .dismiss {
+    top: 18px;
+  }
   .td .hearts {
     font-size: 20px;
     letter-spacing: 1px;
@@ -773,6 +909,34 @@
   }
   .td .shop button {
     font-size: 10px;
+  }
+}
+@media (max-width: 360px) {
+  .td .timer {
+    display: none;
+  }
+}
+@media (max-height: 840px) {
+  .td dialog:has(.wave-nav) {
+    max-height: 94svh;
+    margin-top: 3svh;
+    padding-block: 18px;
+  }
+  .td dialog:has(.wave-nav) .dismiss {
+    top: 16px;
+  }
+  .td .wave-nav {
+    margin: 10px 0 6px;
+  }
+  .td .scout-summary {
+    margin-bottom: 8px;
+  }
+  .td .scout-unit {
+    padding: 5px 0;
+  }
+  .td .scout-unit + p {
+    margin: 8px 0;
+    font-size: 14px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

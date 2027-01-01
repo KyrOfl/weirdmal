@@ -455,6 +455,86 @@ test("Burst shows one main beam, one impact and three fragments", () => {
   );
 });
 
+test("target priorities respect range, live speed and distance to the exit", () => {
+  const b = new Battle(0);
+  const archer = b.build(0, cell(14, 1));
+  const laser = b.build(1, cell(14, 2));
+  b.start();
+  const front = b.mobs[0];
+  front.p = cell(15, 2);
+  front.y = 2.5;
+  const big = { ...front, p: cell(15, 1), y: 1.5, hp: 125, kind: 1 };
+  const elf = { ...front, p: cell(15, 0), y: 0.5, hp: 80, kind: 2 };
+  const far = { ...front, x: 2, hp: 500, kind: 5 };
+  b.mobs = [far, elf, big, front];
+  b.attack(archer, 1 / 60);
+  assert.equal(front.hp, 55);
+  b.setPriority(archer, "Strong");
+  assert.equal(laser.priority, "First");
+  b.attack(archer, 0.85);
+  assert.equal(big.hp, 95);
+  assert.equal(far.hp, 500);
+  b.setPriority(archer, "Fast");
+  b.attack(archer, 0.85);
+  assert.equal(elf.hp, 50);
+  elf.slow = 1;
+  b.attack(archer, 0.85);
+  assert.equal(front.hp, 25, "all three now move at the same speed");
+  b.setPaused(true);
+  b.setPriority(archer, "Strong");
+  assert.equal(archer.priority, "Fast");
+});
+
+test("twin arrows retarget a lethal first hit without double rewards or XP", () => {
+  const b = new Battle(0);
+  const t = b.build(0, cell(14, 1));
+  t.level = 2;
+  b.start();
+  const first = b.mobs[0];
+  first.hp = 30;
+  const second = { ...first, hp: 85 };
+  b.mobs.push(second);
+  b.attack(t, 1 / 60);
+  assert.equal(second.hp, 40);
+  assert.equal(t.kills, 1);
+  assert.equal(t.shots, 1);
+  assert.equal(b.gold, 260);
+  assert.equal(b.effects.filter(e => e.kind === 0).length, 2);
+});
+
+test("cannons save a shot when the target would escape before impact", () => {
+  const b = new Battle(0);
+  const cannon = b.build(2, cell(18, 17));
+  b.start();
+  const m = b.mobs[0];
+  Object.assign(m, { p: cell(18, 15), next: cell(19, 15), x: 19, y: 15.5, frac: 0.5 });
+  b.attack(cannon, 1 / 60);
+  assert.equal(cannon.shots, 0);
+  m.freeze = 0.05;
+  b.attack(cannon, 1 / 60);
+  assert.equal(cannon.shots, 0, "a freeze ending before impact won't hold the enemy long enough");
+  m.freeze = 2;
+  b.attack(cannon, 1 / 60);
+  assert.equal(cannon.shots, 1);
+});
+
+test("laser paths sustain advertised fire rates and favor different armor classes", () => {
+  function damage(level, kind) {
+    const b = new Battle(0);
+    const t = b.build(1, cell(14, 1));
+    t.level = level;
+    b.start();
+    const m = b.mobs[0];
+    m.kind = kind;
+    m.hp = 100000;
+    for (let i = 0; i < 51 * 60; i++) b.attack(t, 1 / 60);
+    assert.equal(t.shots, 51 / stats(1, level).delay);
+    return 100000 - m.hp;
+  }
+  assert.ok(damage(2, 0) > damage(3, 0));
+  assert.ok(damage(2, 9) < damage(3, 9));
+});
+
 // Play without extra gold, using a fixed opening followed by range-based placement.
 const openings = [
   [

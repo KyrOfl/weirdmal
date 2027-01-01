@@ -143,6 +143,7 @@ export function cannonDamageMultiplier(distance: number) {
 
 export const consumerPercent = 25;
 export const consumerWaveCap = 200;
+const overclockDelay = 0.15;
 const longRangeLaserDamage = [45, 70, 150, 100];
 
 export const items = [
@@ -152,7 +153,7 @@ export const items = [
     range: 3.6,
     info: "Reliable arrows at medium range.",
     upgrades: [150, 250],
-    paths: ["+15 damage", "Twin arrows · Two hits per shot", "Frost arrow · +10 damage and slow"],
+    paths: ["+15 damage", "Twin arrows · Retarget on kill", "Frost arrow · +10 damage and slow"],
   },
   {
     name: "Laser Tower",
@@ -160,7 +161,7 @@ export const items = [
     range: 2.7,
     info: "Rapid, short-range armor piercing.",
     upgrades: [150, 300],
-    paths: ["+10 damage", "Overclock · Double fire rate", "Heavy beam · 70 damage, 45% pierce"],
+    paths: ["+10 damage", `Overclock · Fire every ${overclockDelay}s`, "Heavy beam · 70 damage, 45% pierce"],
   },
   {
     name: "Long Range Cannon",
@@ -212,9 +213,12 @@ export const items = [
   },
 ];
 
+export const priorities = ["First", "Strong", "Fast"] as const;
+export type Priority = (typeof priorities)[number];
 export type Tower = {
   p: number;
   kind: number;
+  priority: Priority;
   level: number;
   shots: number;
   kills: number;
@@ -235,7 +239,7 @@ export function stats(kind: number, level: number) {
     range: kind === 2 && level ? 30 : items[kind].range,
     damage: [b ? 55 : level ? 45 : 30, b ? 70 : level ? 35 : 25, 0, longRangeLaserDamage[level], 0][kind],
     pierce: [0, b ? 45 : 30, 100, b ? 100 : 50, 0][kind],
-    delay: [0.85, a ? 0.17 : 0.34, b ? 1.25 : 2.5, !level || a ? 0.85 : 0.4, level ? 3 : 5][kind],
+    delay: [0.85, a ? overclockDelay : 0.34, b ? 1.25 : 2.5, !level || a ? 0.85 : 0.4, level ? 3 : 5][kind],
   };
 }
 export function threshold(t: Tower) {
@@ -261,6 +265,28 @@ export type Enemy = {
   exposure: Map<Tower, number>;
   route: number[];
 };
+function slowedSpeed(speed: number) {
+  return speed === fastSpeed ? normalSpeed : slowSpeed;
+}
+
+function movementSpeed(m: Enemy) {
+  if (m.freeze) return 0;
+  const speed = monsters[m.kind].speed;
+  return m.slow ? slowedSpeed(speed) : speed;
+}
+
+function flightTime(x: number, y: number, target: Enemy) {
+  return 0.35 + Math.hypot(target.x - x, target.y - y) / 8;
+}
+
+// Account for ice wearing off while the shell is airborne.
+function travelDistance(m: Enemy, duration: number) {
+  const moving = Math.max(0, duration - m.freeze);
+  const slowed = Math.min(moving, Math.max(0, m.slow - m.freeze));
+  const speed = monsters[m.kind].speed;
+  return (moving - slowed) * speed + slowed * slowedSpeed(speed);
+}
+
 type Shell = {
   source: Tower;
   siege: boolean;
@@ -280,6 +306,7 @@ export type Effect = {
   kind: number;
   life: number;
   text?: string;
+  twin?: boolean;
 };
 
 const finalGroup = [7, 8, 9];
@@ -319,6 +346,9 @@ export function killReward(kind: number, wave: number, consumer: boolean, waveBo
 export function enemyHealth(kind: number, wave: number, scale: number) {
   const hp = Math.round(monsters[kind].hp * scale);
   return wave === 40 ? Math.round(hp * finalHpMultiplier) : hp;
+}
+export function iceImmune(kind: number, wave: number) {
+  return wave === 40 || kind === 7 || kind === 9;
 }
 const adjacent = (p: number) => [p + 1, p + size, p - size, p - 1].filter((n) => distance(p, n) === 1);
 const footprint = (kind: number, p: number) => (kind < 5 ? [p] : [p, p + 1, p + size, p + size + 1]);
@@ -425,7 +455,7 @@ export class Battle {
   build(kind: number, p: number) {
     if (this.end || this.paused || kind > 6 || this.invalid(kind, p)) return;
     this.gold -= items[kind].cost;
-    const t = { kind, p, level: 0, shots: 0, kills: 0, bonusGold: 0, cooldown: 0 };
+    const t: Tower = { kind, p, priority: "First", level: 0, shots: 0, kills: 0, bonusGold: 0, cooldown: 0 };
     this.towers.push(t);
     return t;
   }
@@ -436,6 +466,11 @@ export class Battle {
     this.towers.splice(index, 1);
     this.gold += refund(t);
     for (const m of this.mobs) m.exposure.delete(t);
+  }
+
+  setPriority(t: Tower, priority: Priority) {
+    if (this.end || this.paused || t.kind >= 4 || !this.towers.includes(t)) return;
+    t.priority = priority;
   }
 
   placeBlock(p: number) {
@@ -496,7 +531,7 @@ export class Battle {
     const route = id % 3 === 0 && isFinite(this.detour[p]) ? this.detour : this.flow;
     this.mobs.push({
       id,
-      immune: this.wave === 40 || kind === 7 || kind === 9,
+      immune: iceImmune(kind, this.wave),
       kind,
       hp: max,
       max,
@@ -515,9 +550,7 @@ export class Battle {
   private move(m: Enemy, dt: number) {
     m.freeze = Math.max(0, m.freeze - dt);
     m.slow = Math.max(0, m.slow - dt);
-    const speed = monsters[m.kind].speed;
-    const slowed = speed === fastSpeed ? normalSpeed : slowSpeed;
-    if (!m.freeze) m.frac += dt * (m.slow ? slowed : speed);
+    m.frac += dt * movementSpeed(m);
     if (m.frac >= 1) {
       m.frac -= 1;
       m.p = m.next;
@@ -558,7 +591,7 @@ export class Battle {
 
   private fireShell(source: Tower, target: Enemy, x: number, y: number) {
     const siege = source.level === 2;
-    const duration = 0.35 + Math.hypot(target.x - x, target.y - y) / 8;
+    const duration = flightTime(x, y, target);
     // Predict the landing point along the actual road. A later freeze can spoil the shot.
     const lead = { ...target };
     for (let remaining = duration; remaining > 0 && lead.hp > 0; remaining -= 1 / 30) {
@@ -597,43 +630,57 @@ export class Battle {
     });
   }
 
+  private findTarget(t: Tower, x: number, y: number, range: number) {
+    let target: Enemy | undefined;
+    let best = -Infinity, nearestExit = Infinity;
+    for (const m of this.mobs) {
+      if (m.hp <= 0 || (m.x - x) ** 2 + (m.y - y) ** 2 > range ** 2) continue;
+      const value = t.priority === "Strong" ? m.hp : t.priority === "Fast" ? movementSpeed(m) : 0;
+      const left = m.route[m.p] - m.frac;
+      // Don't spend a long reload aiming beyond the exit.
+      if (t.kind === 2 && left <= travelDistance(m, flightTime(x, y, m))) continue;
+      if (value > best || (value === best && left < nearestExit)) {
+        best = value;
+        nearestExit = left;
+        target = m;
+      }
+    }
+    return target;
+  }
+
   private attack(t: Tower, dt: number) {
     if (t.kind > 4) return;
-    t.cooldown = Math.max(0, t.cooldown - dt);
+    // Carry fractional frames into the next shot, but never bank idle time.
+    const remaining = t.cooldown > 0 ? t.cooldown - dt : 0;
+    t.cooldown = remaining > 1e-9 ? remaining : 0;
     if (t.cooldown && t.kind !== 4) return;
     const { damage, delay, pierce, range } = stats(t.kind, t.level);
     const x = xOf(t.p) + 0.5,
       y = yOf(t.p) + 0.5;
-    let target: Enemy | undefined;
-    let best = Infinity;
-    const frozen: Enemy[] = [];
-    for (const m of this.mobs) {
-      if (m.hp <= 0) continue;
-      if ((m.x - x) ** 2 + (m.y - y) ** 2 > range ** 2) {
-        if (t.kind === 4) m.exposure.delete(t);
-        continue;
-      }
-      if (t.kind === 4) {
-        if (m.immune) continue;
+    if (t.kind === 4) {
+      let fired = false;
+      for (const m of this.mobs) {
+        if (m.hp <= 0 || m.immune) continue;
+        if ((m.x - x) ** 2 + (m.y - y) ** 2 > range ** 2) {
+          m.exposure.delete(t);
+          continue;
+        }
         const seconds = (m.exposure.get(t) ?? 0) + dt;
         m.exposure.set(t, seconds);
-        if (seconds < 1) continue;
-        frozen.push(m);
+        if (t.cooldown || seconds < 1) continue;
+        m.freeze = 1.6;
+        fired = true;
       }
-      const left = m.route[m.p] - m.frac;
-      if (left < best) {
-        best = left;
-        target = m;
-      }
-    }
-    if (!target || t.cooldown) return;
-    t.cooldown = delay;
-    t.shots++;
-    if (t.kind === 4) {
-      for (const m of frozen) m.freeze = 1.6;
+      if (!fired) return;
+      t.cooldown = delay;
+      t.shots++;
       this.effects.push({ x, y, tx: range, ty: 0, life: 0.48, kind: 4 });
       return;
     }
+    const target = this.findTarget(t, x, y, range);
+    if (!target) return;
+    t.cooldown = delay + remaining;
+    t.shots++;
     const a = t.level === 2;
     if (t.kind === 2) {
       this.fireShell(t, target, x, y);
@@ -642,7 +689,13 @@ export class Battle {
     const { x: tx, y: ty } = target;
     this.effects.push({ x, y, tx, ty, life: 0.16, kind: t.kind });
     this.hit(t, target, damage, pierce);
-    if (t.kind === 0 && a) this.hit(t, target, damage, pierce);
+    if (t.kind === 0 && a) {
+      const second = target.hp > 0 ? target : this.findTarget(t, x, y, range);
+      if (second) {
+        this.effects.push({ x, y, tx: second.x, ty: second.y, life: 0.16, kind: 0, twin: true });
+        this.hit(t, second, damage, pierce);
+      }
+    }
     if (t.kind === 0 && t.level === 3 && !target.immune) target.slow = 2;
     if (t.kind === 3 && a) {
       this.effects.push({ x: tx, y: ty, tx, ty, life: 0.32, kind: 8 });
@@ -683,9 +736,12 @@ export class Battle {
     if (this.wait <= 0 && this.spawned < this.plan.order.length) this.spawnNext();
     for (const m of this.mobs) {
       this.move(m, dt);
-      if (m.hp <= 0 && --this.lives === 0) {
-        this.end = "lost";
-        return;
+      if (m.hp <= 0) {
+        this.effects.push({ x: m.x, y: m.y, tx: m.x, ty: m.y, kind: 10, life: 1.2 });
+        if (--this.lives === 0) {
+          this.end = "lost";
+          return;
+        }
       }
     }
     if (this.shells.length) this.advanceShells(dt);
