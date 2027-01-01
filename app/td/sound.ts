@@ -24,12 +24,22 @@ export type Cue = keyof typeof clips;
 const weapons = new Set<Cue>(["arrow", "laser", "cannon", "beam", "blast", "burst"]);
 const entrances = new Set<Cue>(["squid", "giant", "dragon"]);
 
+async function loadAudio(ctx: AudioContext, url: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Audio unavailable");
+  return ctx.decodeAudioData(await response.arrayBuffer());
+}
+
 export class SoundPlayer {
   private context?: AudioContext;
   private output?: GainNode;
   private buffer?: AudioBuffer;
   private loading = false;
   private volume = 0;
+  private inMenu = false;
+  private theme?: AudioBuffer;
+  private loadingTheme = false;
+  private music?: { source: AudioBufferSourceNode; gain: GainNode };
   private ready = new Map<Cue, number>();
   private active = new Set<AudioBufferSourceNode>();
   private quietUntil = 0;
@@ -50,14 +60,54 @@ export class SoundPlayer {
     }
     const ctx = this.context;
     if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+    this.syncMusic();
     if (this.buffer || this.loading) return;
     this.loading = true;
-    void fetch("/defense/effects.wav")
-      .then((response) => response.arrayBuffer())
-      .then((bytes) => ctx.decodeAudioData(bytes))
+    void loadAudio(ctx, "/defense/effects.wav")
       .then((data) => { this.buffer = data; })
       .catch(() => { /* Keep gameplay available if audio fails to load. */ })
       .finally(() => { this.loading = false; });
+  }
+
+  setMenu(visible: boolean) {
+    this.inMenu = visible;
+    this.syncMusic();
+  }
+
+  private syncMusic() {
+    const ctx = this.context;
+    if (!ctx || !this.output) return;
+    if (!this.inMenu || !this.volume) {
+      if (this.music) {
+        const { source, gain } = this.music;
+        gain.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
+        source.stop(ctx.currentTime + 0.35);
+        this.music = undefined;
+      }
+      return;
+    }
+    if (this.music || this.loadingTheme) return;
+    if (!this.theme) {
+      this.loadingTheme = true;
+      void loadAudio(ctx, "/defense/orbit.wav")
+        .then((data) => {
+          this.theme = data;
+          this.loadingTheme = false;
+          // A map may have been selected while the loop was decoding.
+          this.syncMusic();
+        })
+        .catch(() => { this.loadingTheme = false; });
+      return;
+    }
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = this.theme;
+    source.loop = true;
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(0.26, ctx.currentTime, 0.45);
+    source.connect(gain).connect(this.output);
+    source.start();
+    this.music = { source, gain };
   }
 
   setVolume(value: number) {
@@ -66,6 +116,7 @@ export class SoundPlayer {
     if (this.context && this.output) {
       this.output.gain.setTargetAtTime(value, this.context.currentTime, 0.012);
     }
+    this.syncMusic();
   }
 
   play = (cue: Cue) => {
@@ -102,6 +153,7 @@ export class SoundPlayer {
   }
 
   dispose() {
+    this.setMenu(false);
     this.stop();
     void this.context?.close();
     this.context = undefined;

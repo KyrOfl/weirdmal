@@ -21,6 +21,57 @@ test("the effects file has a distinct, non-silent slice for every cue", () => {
   }
 });
 
+test("the arrow impact peaks as the animation reaches its target", () => {
+  const wav = readFileSync(new URL("../public/defense/effects.wav", import.meta.url));
+  const rate = wav.readUInt32LE(24);
+  const [offset, duration] = clips.arrow;
+  const samples = new Int16Array(wav.buffer, wav.byteOffset + 44 + offset * rate / 500, duration * rate / 1000);
+  const peak = samples.reduce((best, value, i) => Math.abs(value) > Math.abs(samples[best]) ? i : best, 0);
+  assert.ok(Math.abs(peak / rate - 0.11) < 0.01);
+  assert.ok(samples.subarray(0, rate * 0.04).some(value => Math.abs(value) > 1000), "bowstring release");
+});
+
+test("menu music respects late loads, mute, re-entry and the shared volume control", async (t) => {
+  const wav = readFileSync(new URL("../public/defense/orbit.wav", import.meta.url));
+  assert.equal(wav.toString("ascii", 8, 12), "WAVE");
+  assert.equal(wav.readUInt32LE(40), wav.length - 44);
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    requests.push(url);
+    return new Response(wav);
+  });
+  const sources = [];
+  const player = new SoundPlayer();
+  player.context = {
+    currentTime: 1,
+    decodeAudioData: async bytes => bytes,
+    createGain: () => ({ gain: { setTargetAtTime() {} }, connect: output => assert.equal(output, player.output) }),
+    createBufferSource: () => ({
+      connect: node => node,
+      start() { sources.push(this); },
+      stop(time) { this.stopTime = time; },
+    }),
+  };
+  player.output = { gain: { setTargetAtTime() {} } };
+  player.setMenu(true);
+  assert.equal(requests.length, 0, "muted on arrival");
+  player.setVolume(0.35);
+  player.setMenu(false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sources.length, 0, "starting a run cancels pending music");
+  player.setMenu(true);
+  player.setVolume(0.4);
+  assert.equal(sources.length, 1);
+  assert.equal(sources[0].loop, true);
+  player.setVolume(0);
+  assert.ok(sources[0].stopTime > player.context.currentTime);
+  player.setVolume(0.35);
+  assert.equal(sources.length, 2);
+  player.setMenu(false);
+  assert.ok(sources[1].stopTime > player.context.currentTime);
+  assert.deepEqual(requests, ["/defense/orbit.wav"]);
+});
+
 test("each tower sounds when firing, shells explode on landing and failed upgrades stay quiet", () => {
   for (const [kind, cue] of ["arrow", "laser", "cannon", "beam", "freeze"].entries()) {
     const b = new Battle(0);

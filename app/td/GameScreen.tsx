@@ -157,7 +157,7 @@ function useGameSound() {
 type GameSound = ReturnType<typeof useGameSound>;
 
 function SoundControls({ sound }: { sound: GameSound }) {
-  const label = sound.silent ? "Unmute effects" : "Mute effects";
+  const label = sound.silent ? "Unmute game" : "Mute game";
   return (
     <div className="sound-controls" data-silent={sound.silent}>
       <button className="square" title={label + " (M)"} aria-label={label} aria-keyshortcuts="M" onClick={sound.toggle}>
@@ -168,9 +168,9 @@ function SoundControls({ sound }: { sound: GameSound }) {
         min="0"
         max="100"
         value={sound.volume}
-        aria-label="Sound effects volume"
+        aria-label="Game volume"
         aria-valuetext={sound.volume + "%"}
-        title={"Effects volume · " + sound.volume + "%"}
+        title={"Game volume · " + sound.volume + "%"}
         onChange={(e) => sound.update(e.target.valueAsNumber, false)}
         onPointerUp={() => sound.player.play("build")}
         onKeyUp={(e) => { if (e.key.startsWith("Arrow")) sound.player.play("build"); }}
@@ -289,6 +289,16 @@ function Menu({ play, endless, setEndless, sound }: {
   const [help, setHelp] = useState(false);
   const [full, setFull] = useState(false);
   const [canFull, setCanFull] = useState(false);
+  const { player } = sound;
+  useEffect(() => {
+    const sync = () => player.setMenu(!document.hidden);
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      player.setMenu(false);
+    };
+  }, [player]);
   useEffect(() => {
     const sync = () => setFull(Boolean(document.fullscreenElement));
     const refresh = () => setScores(maps.map((_, i) => readBest(i, endless)));
