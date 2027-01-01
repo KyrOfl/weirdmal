@@ -288,9 +288,15 @@ export function sprinting(m: Enemy) {
   return m.sprintClock !== undefined && m.sprintClock < squidBurst;
 }
 
-function movementSpeed(m: Enemy) {
+export const wave40SpeedBonus = 15;
+export function enemySpeed(kind: number, wave: number) {
+  const { speed, tier } = monsters[kind];
+  return wave === 40 && tier === 4 ? speed * (1 + wave40SpeedBonus / 100) : speed;
+}
+
+function movementSpeed(m: Enemy, wave: number) {
   if (m.freeze) return 0;
-  const speed = monsters[m.kind].speed;
+  const speed = enemySpeed(m.kind, wave);
   if (sprinting(m)) return speed * 2;
   return m.slow ? slowedSpeed(speed) : speed;
 }
@@ -300,17 +306,17 @@ function flightTime(x: number, y: number, target: Enemy) {
 }
 
 // Predict movement through speed changes during a shell's flight.
-function travelDistance(m: Enemy, duration: number) {
+function travelDistance(m: Enemy, duration: number, wave: number) {
+  const speed = enemySpeed(m.kind, wave);
   if (m.sprintClock !== undefined) {
     // Shell flights are shorter than a cycle but can straddle either edge of a burst.
     const clock = m.sprintClock;
     const bonus = Math.min(duration, Math.max(0, squidBurst - clock))
       + Math.min(squidBurst, Math.max(0, clock + duration - squidPeriod));
-    return (duration + bonus) * monsters[m.kind].speed;
+    return (duration + bonus) * speed;
   }
   const moving = Math.max(0, duration - m.freeze);
   const slowed = Math.min(moving, Math.max(0, m.slow - m.freeze));
-  const speed = monsters[m.kind].speed;
   return (moving - slowed) * speed + slowed * slowedSpeed(speed);
 }
 
@@ -638,10 +644,10 @@ export class Battle {
     m.freeze = Math.max(0, m.freeze - dt);
     m.slow = Math.max(0, m.slow - dt);
     if (m.sprintClock !== undefined) {
-      m.frac += travelDistance(m, dt);
+      m.frac += travelDistance(m, dt, this.wave);
       m.sprintClock += dt;
       if (m.sprintClock >= squidPeriod - 1e-9) m.sprintClock = Math.max(0, m.sprintClock - squidPeriod);
-    } else m.frac += dt * movementSpeed(m);
+    } else m.frac += dt * movementSpeed(m, this.wave);
     if (m.frac >= 1) {
       m.frac -= 1;
       m.p = m.next;
@@ -746,10 +752,10 @@ export class Battle {
     let best = -Infinity, nearestExit = Infinity;
     for (const m of this.mobs) {
       if (m.hp <= 0 || (m.x - x) ** 2 + (m.y - y) ** 2 > range ** 2) continue;
-      const value = t.priority === "Strong" ? m.hp + m.shield : t.priority === "Fast" ? movementSpeed(m) : 0;
+      const value = t.priority === "Strong" ? m.hp + m.shield : t.priority === "Fast" ? movementSpeed(m, this.wave) : 0;
       const left = m.route[m.p] - m.frac;
       // Don't spend a long reload aiming beyond the exit.
-      if (t.kind === 2 && left <= travelDistance(m, flightTime(x, y, m))) continue;
+      if (t.kind === 2 && left <= travelDistance(m, flightTime(x, y, m), this.wave)) continue;
       if (value > best || (value === best && left < nearestExit)) {
         best = value;
         nearestExit = left;

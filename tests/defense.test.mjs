@@ -4,6 +4,7 @@ import {
   Battle,
   cannonDamageMultiplier,
   enemyHealth,
+  enemySpeed,
   monsters,
   stats,
   experience,
@@ -304,6 +305,25 @@ test("the finale sends three trios of empowered bosses immune to freeze and fros
   assert.ok(b.mobs.every(m => !m.freeze && !m.slow));
 });
 
+test("only wave 40 bosses get 15% extra base speed in both modes", () => {
+  for (const kind of [7, 8, 9]) {
+    assert.equal(enemySpeed(kind, (kind - 6) * 10), 2);
+    assert.equal(enemySpeed(kind, 40), 2.3);
+    assert.equal(enemySpeed(kind, 80), 2);
+  }
+  assert.equal(enemySpeed(0, 40), 2);
+  for (const endless of [false, true]) {
+    const b = new Battle(0, endless);
+    b.wave = 39;
+    b.start();
+    b.step(0.1);
+    for (const m of b.mobs) {
+      const distance = m.kind === 7 ? 0.46 : 0.23;
+      assert.ok(Math.abs(m.frac - distance) < 1e-8, monsters[m.kind].name);
+    }
+  }
+});
+
 test("Squid sprints last one second on spawn and every seven simulation seconds", () => {
   const b = new Battle(0);
   b.wave = 39;
@@ -317,17 +337,17 @@ test("Squid sprints last one second on spawn and every seven simulation seconds"
   assert.ok(sprinting(squid));
   const start = squid.route[squid.p];
   advance(60);
-  assert.ok(Math.abs(start - left() - 4) < 1e-8);
+  assert.ok(Math.abs(start - left() - 4.6) < 1e-8);
   assert.equal(sprinting(squid), false);
   b.setPaused(true);
   advance(60);
   b.setPaused(false);
   advance(360);
-  assert.ok(Math.abs(start - left() - 16) < 1e-8);
+  assert.ok(Math.abs(start - left() - 18.4) < 1e-8);
   assert.ok(sprinting(squid));
   assert.equal(sprinting(b.mobs[3]), false, "later spawns have their own clocks");
   advance(60);
-  assert.ok(Math.abs(start - left() - 20) < 1e-8);
+  assert.ok(Math.abs(start - left() - 23) < 1e-8);
   assert.equal(sprinting(squid), false);
 });
 
@@ -755,8 +775,10 @@ openings.forEach(([laser, archer], i) =>
         if (!spot) break;
         assert.ok(b.build(k, spot[0]));
       }
+      // Prioritize sprinting Squids before they pull away from the group.
+      const priority = b.nextWave === 40 ? "Fast" : b.nextWave % 10 === 0 ? "Strong" : "First";
       for (const t of b.towers) {
-        if (t.kind === 2) b.setPriority(t, b.nextWave % 10 === 0 && b.nextWave < 40 ? "Strong" : "First");
+        if (t.kind === 2) b.setPriority(t, priority);
       }
       clearWave(b);
     }

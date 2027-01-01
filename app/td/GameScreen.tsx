@@ -15,6 +15,7 @@ import {
   consumerPercent,
   consumerWaveCap,
   enemyHealth,
+  enemySpeed,
   finalHpMultiplier,
   iceImmune,
   killReward,
@@ -31,6 +32,7 @@ import {
   squidPeriod,
   stats,
   threshold,
+  wave40SpeedBonus,
   wavePlan,
   xOf,
   yOf,
@@ -252,9 +254,9 @@ function Guide({ close }: { close: () => void }) {
         Bosses arrive last on waves 10, 20 and 30. The squid and dragon resist slows and freezes.
         Cannons deal 5% less damage to Squid and Big Giant and 10% less to Dragon.
         Wave 40 sends three groups of Squid, Big Giant and Dragon, two seconds apart.
-        All nine bosses have {finalHpMultiplier}× HP and immunity to slows and freezes.
+        All nine bosses have {finalHpMultiplier}× HP, move {wave40SpeedBonus}% faster and are immune to slows and freezes.
         Each Dragon attacks separately. You can rebuild on a burned tile. Try Strong targeting on
-        cannons against a single boss and First against trios.
+        cannons against a single boss and Fast to target sprinting Squids in the finale.
       </p>
       <h3>Endless mode</h3>
       <p>
@@ -421,7 +423,7 @@ function Scout({ b, close }: { b: Battle; close: () => void }) {
             <Pixel art={units[k]} width={36} />
             <div>
               <strong>{m.name} ×{plan.order.filter((n) => n === k).length}</strong>
-              <div>{number(enemyHealth(k, wave, plan.scale))} HP · {m.armor}% armor · {m.speed} tiles/s</div>
+              <div>{number(enemyHealth(k, wave, plan.scale))} HP · {m.armor}% armor · {enemySpeed(k, wave)} tiles/s</div>
               {m.cannonResistance && (
                 <div className="trait">
                   Boss · {m.cannonResistance * 100}% cannon resist
