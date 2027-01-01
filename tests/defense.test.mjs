@@ -13,6 +13,8 @@ import {
   killReward,
   maps,
   size,
+  sprinting,
+  squidPeriod,
   threshold,
   wavePlan,
   xOf,
@@ -271,11 +273,13 @@ test("the first three bosses arrive half a second after the last escort, even on
 });
 
 test("the finale sends three trios of empowered bosses immune to freeze and frost arrows", () => {
-  const b = new Battle(0);
+  // Keep the ice towers alive by directing each Dragon at the last two decoys.
+  const b = new Battle(0, false, () => 0.999);
   b.gold = 2000;
   const freezer = b.build(4, cell(14, 1));
   const archer = b.build(0, cell(14, 2));
   archer.level = 3;
+  for (let p = 0; p < 6; p++) assert.ok(b.build(0, p));
   b.wave = 39;
   b.start();
   assert.equal(b.plan.escorts.length, 0);
@@ -295,8 +299,116 @@ test("the finale sends three trios of empowered bosses immune to freeze and fros
     assert.equal(m.immune, true);
   }
   assert.equal(freezer.shots, 0);
+  assert.deepEqual(b.towers, [freezer, archer]);
   assert.ok(archer.shots > 0);
   assert.ok(b.mobs.every(m => !m.freeze && !m.slow));
+});
+
+test("Squid sprints last one second on spawn and every seven simulation seconds", () => {
+  const b = new Battle(0);
+  b.wave = 39;
+  b.start();
+  const squid = b.mobs[0];
+  const left = () => squid.route[squid.p] - squid.frac;
+  const advance = (n) => {
+    for (let i = 0; i < n; i++) b.step(1 / 60);
+  };
+  assert.equal(squidPeriod, 7);
+  assert.ok(sprinting(squid));
+  const start = squid.route[squid.p];
+  advance(60);
+  assert.ok(Math.abs(start - left() - 4) < 1e-8);
+  assert.equal(sprinting(squid), false);
+  b.setPaused(true);
+  advance(60);
+  b.setPaused(false);
+  advance(360);
+  assert.ok(Math.abs(start - left() - 16) < 1e-8);
+  assert.ok(sprinting(squid));
+  assert.equal(sprinting(b.mobs[3]), false, "later spawns have their own clocks");
+  advance(60);
+  assert.ok(Math.abs(start - left() - 20) < 1e-8);
+  assert.equal(sprinting(squid), false);
+});
+
+test("Big Giant shields absorb overflow once at each threshold and credit effective damage", () => {
+  const b = new Battle(0);
+  b.wave = 39;
+  b.start();
+  const t = b.build(0, 0);
+  const giant = b.mobs[1];
+  giant.max = giant.hp = 1000;
+  b.hit(t, giant, 340, 100);
+  assert.equal(giant.shield, 0, "exactly 66% is not below the threshold");
+  b.hit(t, giant, 50, 0); // 60% armor
+  assert.deepEqual([giant.hp, giant.shield], [660, 280]);
+  b.hit(t, giant, 620, 100);
+  assert.deepEqual([giant.hp, giant.shield], [330, 290]);
+  b.hit(t, giant, 1000, 100);
+  assert.equal(giant.shieldsUsed, 2);
+  assert.equal(t.damage, 1600);
+  assert.equal(t.kills, 1);
+  const next = { ...giant, hp: 1000, shield: 0, shieldsUsed: 0 };
+  b.hit(t, next, 1300, 100);
+  assert.equal(next.hp, 300, "a single hit cannot bypass either shield");
+});
+
+test("Dragon fire removes two distinct towers, preserves buildings and frees the tiles without refunds", () => {
+  const b = new Battle(0, false, () => 0.5);
+  b.gold = 5000;
+  const bob = b.build(5, 0);
+  const consumer = b.build(6, 2);
+  const archer = b.build(0, 4);
+  const laser = b.build(1, 5);
+  const freeze = b.build(4, 6);
+  const before = b.gold;
+  b.wave = 39;
+  b.start();
+  assert.deepEqual(b.towers, [bob, consumer, archer]);
+  assert.equal(b.effects.filter(e => e.kind === 11).length, 2);
+  for (const t of [laser, freeze]) {
+    assert.ok(t.burned);
+    assert.equal(b.towerAt(t.p), undefined);
+    b.sell(t);
+  }
+  assert.equal(b.gold, before);
+  for (let i = 0; i < 121; i++) b.step(1 / 60);
+  assert.ok(archer.burned);
+  assert.deepEqual(b.towers, [bob, consumer]);
+  assert.ok(b.build(1, laser.p));
+});
+
+test("Endless continues past wave 40, rotates bosses and adds a trio every cycle", () => {
+  const b = new Battle(0, true);
+  b.wave = 39;
+  b.start();
+  while (b.running && !b.end) {
+    b.mobs.length = 0;
+    b.step(1 / 60);
+  }
+  assert.equal(b.end, null);
+  assert.equal(b.cleared, 40);
+  assert.equal(b.nextWave, 41);
+  assert.ok(wavePlan(41).scale > wavePlan(39).scale);
+  assert.ok(wavePlan(41).interval < wavePlan(39).interval);
+  b.toggleAuto();
+  for (let i = 0; i < 241; i++) b.step(1 / 60);
+  assert.equal(b.wave, 41);
+  assert.equal(b.cleared, 40);
+  for (let i = 0; i < 2500 && !b.end; i++) b.step(1 / 60);
+  assert.equal(b.end, "lost");
+  assert.equal(b.cleared, 40);
+  for (const wave of [50, 60, 70, 90, 100, 110]) {
+    assert.deepEqual(wavePlan(wave).bosses, [6 + wave % 40 / 10]);
+  }
+  for (const wave of [80, 120]) {
+    const game = new Battle(1, true);
+    game.wave = wave - 1;
+    game.start();
+    assert.equal(game.remaining, (2 + wave / 40) * 3);
+    assert.deepEqual(game.mobs.map(m => m.kind), [7, 8, 9]);
+    assert.ok(game.mobs.every(m => m.immune));
+  }
 });
 
 test("clearing a boss trio early does not end the finale while reinforcements are queued", () => {
@@ -618,7 +730,9 @@ const openings = [
 ];
 openings.forEach(([laser, archer], i) =>
   test("40-wave victory and score on map " + (i + 1), () => {
-    const b = new Battle(i);
+    // Make each Dragon's random tower losses reproducible.
+    let seed = 1;
+    const b = new Battle(i, false, () => (seed = seed * 16807 % 2147483647) / 2147483647);
     b.build(1, cell(...laser));
     b.build(0, cell(...archer));
     const ground = Array.from({ length: 400 }, (_, p) => p).filter((p) => !b.map.road.has(p));
@@ -631,21 +745,18 @@ openings.forEach(([laser, archer], i) =>
         .sort((a, b) => b[1] - a[1]),
     );
     // Prioritize two early cannons to handle the giants on Void Bend.
-    const mix = [1, 0, 2, 2, 3, 2, 3, 4, 2, 3, 3, 2, 3, 2];
+    const mix = [1, 0, 2, 2, 3, 2, 3, 2, 2, 2, 3, 2];
     while (!b.end) {
-      for (const t of b.towers) b.upgrade(t, t.level ? 3 : 1);
+      for (const t of b.towers) b.upgrade(t, t.level ? (t.kind < 2 ? 2 : 3) : 1);
       while (b.gold >= 100) {
         // Spend the last build break on splash damage for the three boss groups.
         const k = b.nextWave === 40 ? 2 : mix[b.towers.length % mix.length];
         const spot = ranks[k].find(([p]) => !b.invalid(k, p));
-        if (b.uniqueTower(k)) {
-          const laserSlot = ranks[3].find(([p]) => !b.invalid(3, p));
-          if (!laserSlot) break;
-          b.build(3, laserSlot[0]);
-          continue;
-        }
         if (!spot) break;
         assert.ok(b.build(k, spot[0]));
+      }
+      for (const t of b.towers) {
+        if (t.kind === 2) b.setPriority(t, b.nextWave % 10 === 0 && b.nextWave < 40 ? "Strong" : "First");
       }
       clearWave(b);
     }
@@ -655,7 +766,7 @@ openings.forEach(([laser, archer], i) =>
     for (let wave = 1; wave <= 40; wave++) {
       const plan = wavePlan(wave);
       spawned += plan.order.length;
-      for (const kind of plan.order) hp += enemyHealth(kind, wave, plan.scale);
+      for (const kind of plan.order) hp += enemyHealth(kind, wave, plan.scale) * (kind === 8 ? 1.6 : 1);
     }
     assert.equal(b.kills, spawned - (3 - b.lives));
     assert.ok(b.damage <= hp + 0.00001);

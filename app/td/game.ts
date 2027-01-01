@@ -217,6 +217,7 @@ export const priorities = ["First", "Strong", "Fast"] as const;
 export type Priority = (typeof priorities)[number];
 export type Tower = {
   id: number;
+  burned?: boolean;
   p: number;
   kind: number;
   priority: Priority;
@@ -254,6 +255,9 @@ export function experience(t: Tower) {
 
 export type Enemy = {
   id: number;
+  sprintClock?: number;
+  shield: number;
+  shieldsUsed: number;
   immune: boolean;
   kind: number;
   hp: number;
@@ -272,9 +276,20 @@ function slowedSpeed(speed: number) {
   return speed === fastSpeed ? normalSpeed : slowSpeed;
 }
 
+export const squidPeriod = 7;
+export const squidBurst = 1;
+export const shieldFraction = 0.3;
+export const shieldThresholds = [0.66, 0.33];
+export const burnDuration = 1.6;
+
+export function sprinting(m: Enemy) {
+  return m.sprintClock !== undefined && m.sprintClock < squidBurst;
+}
+
 function movementSpeed(m: Enemy) {
   if (m.freeze) return 0;
   const speed = monsters[m.kind].speed;
+  if (sprinting(m)) return speed * 2;
   return m.slow ? slowedSpeed(speed) : speed;
 }
 
@@ -282,8 +297,15 @@ function flightTime(x: number, y: number, target: Enemy) {
   return 0.35 + Math.hypot(target.x - x, target.y - y) / 8;
 }
 
-// Account for ice wearing off while the shell is airborne.
+// Predict movement through speed changes during a shell's flight.
 function travelDistance(m: Enemy, duration: number) {
+  if (m.sprintClock !== undefined) {
+    // Shell flights are shorter than a cycle but can straddle either edge of a burst.
+    const clock = m.sprintClock;
+    const bonus = Math.min(duration, Math.max(0, squidBurst - clock))
+      + Math.min(squidBurst, Math.max(0, clock + duration - squidPeriod));
+    return (duration + bonus) * monsters[m.kind].speed;
+  }
   const moving = Math.max(0, duration - m.freeze);
   const slowed = Math.min(moving, Math.max(0, m.slow - m.freeze));
   const speed = monsters[m.kind].speed;
@@ -316,7 +338,10 @@ const finalGroup = [7, 8, 9];
 export const finalHpMultiplier = 8.8;
 
 export function wavePlan(w: number) {
-  const bosses = w === 40 ? [...finalGroup, ...finalGroup, ...finalGroup] : w % 10 === 0 ? [6 + w / 10] : [];
+  const trioWave = w % 40 === 0;
+  const bosses = trioWave
+    ? Array.from({ length: 2 + w / 40 }, () => finalGroup).flat()
+    : w % 10 === 0 ? [6 + (w % 40) / 10] : [];
   const pools = [
     [0],
     [0, 0, 1],
@@ -329,12 +354,15 @@ export function wavePlan(w: number) {
     [6, 5, 4, 5, 6],
   ];
   const pool = pools[[2, 4, 6, 9, 13, 16, 21, 28].filter((n) => w > n).length];
-  const count = w === 40 ? 0 : (w <= 10 ? 6 : 5) + Math.floor(w * 1.35) + (bosses.length ? 8 : 0);
+  // Bound regular wave size and spawn density while health continues scaling.
+  const baseCount = Math.min(100, (w <= 10 ? 6 : 5) + Math.floor(w * 1.35));
+  const count = trioWave ? 0 : baseCount + (bosses.length ? 8 : 0);
+  const spawnInterval = w > 40 ? Math.max(0.12, 0.25 - (w - 40) * 0.003) : Math.max(0.25, 0.91 - w * 0.025);
   const escorts = Array.from({ length: count }, (_, i) => pool[(i + w) % pool.length]);
   return {
-    bosses, escorts, order: [...escorts, ...bosses],
-    groupSize: w === 40 ? finalGroup.length : 1,
-    interval: w === 40 ? 2 : Math.max(0.25, 0.91 - w * 0.025),
+    bosses, escorts, order: [...escorts, ...bosses], trioWave,
+    groupSize: trioWave ? finalGroup.length : 1,
+    interval: trioWave ? 2 : spawnInterval,
     scale: 1 + (w - 1) ** 2 / 230,
   };
 }
@@ -348,16 +376,18 @@ export function killReward(kind: number, wave: number, consumer: boolean, waveBo
 }
 export function enemyHealth(kind: number, wave: number, scale: number) {
   const hp = Math.round(monsters[kind].hp * scale);
-  return wave === 40 ? Math.round(hp * finalHpMultiplier) : hp;
+  return wave % 40 === 0 ? Math.round(hp * finalHpMultiplier) : hp;
 }
 export function iceImmune(kind: number, wave: number) {
-  return wave === 40 || kind === 7 || kind === 9;
+  return wave % 40 === 0 || kind === 7 || kind === 9;
 }
 const adjacent = (p: number) => [p + 1, p + size, p - size, p - 1].filter((n) => distance(p, n) === 1);
 const footprint = (kind: number, p: number) => (kind < 5 ? [p] : [p, p + 1, p + size, p + size + 1]);
 
 export class Battle {
   map: Sector;
+  readonly endless: boolean;
+  private readonly dragonRoll: () => number;
   gold = 350;
   waveBonus = 0;
   lives = 3;
@@ -385,8 +415,10 @@ export class Battle {
   wait = 0;
   private seed = 19;
 
-  constructor(index: number) {
+  constructor(index: number, endless = false, dragonRoll = Math.random) {
     this.map = maps[index];
+    this.endless = endless;
+    this.dragonRoll = dragonRoll;
     this.flow = this.routes();
     this.detour = this.routes(-1, true);
   }
@@ -401,7 +433,10 @@ export class Battle {
     return this.end === "won" ? Math.floor((600 * this.lives * this.gold) / this.time) : 0;
   }
   get nextWave() {
-    return Math.min(40, this.wave + (this.running ? 0 : 1));
+    return this.wave + (this.running || this.end ? 0 : 1);
+  }
+  get cleared() {
+    return this.wave - Number(this.running);
   }
   get blockWait() {
     return Math.max(0, this.blockReady - this.wave + Number(this.running));
@@ -476,11 +511,25 @@ export class Battle {
   }
 
   sell(t: Tower) {
-    const index = this.towers.indexOf(t);
-    if (this.end || this.paused || index === -1) return;
-    this.towers.splice(index, 1);
+    if (this.end || this.paused || !this.towers.includes(t)) return;
+    this.removeTower(t);
     this.gold += refund(t);
+  }
+
+  private removeTower(t: Tower) {
+    this.towers.splice(this.towers.indexOf(t), 1);
     for (const m of this.mobs) m.exposure.delete(t);
+  }
+
+  private dragonFire() {
+    const targets = this.towers.filter((t) => t.kind < 5);
+    for (let i = 0; i < 2 && targets.length; i++) {
+      const [t] = targets.splice(Math.floor(this.dragonRoll() * targets.length), 1);
+      this.removeTower(t);
+      t.burned = true;
+      const x = xOf(t.p) + 0.5, y = yOf(t.p) + 0.5;
+      this.effects.push({ x, y, tx: x, ty: y, kind: 11, life: burnDuration });
+    }
   }
 
   setPriority(t: Tower, priority: Priority) {
@@ -547,6 +596,9 @@ export class Battle {
     const route = id % 3 === 0 && isFinite(this.detour[p]) ? this.detour : this.flow;
     this.mobs.push({
       id,
+      sprintClock: kind === 7 ? 0 : undefined,
+      shield: 0,
+      shieldsUsed: 0,
       immune: iceImmune(kind, this.wave),
       kind,
       hp: max,
@@ -561,12 +613,17 @@ export class Battle {
       exposure: new Map(),
       route,
     });
+    if (kind === 9) this.dragonFire();
   }
 
   private move(m: Enemy, dt: number) {
     m.freeze = Math.max(0, m.freeze - dt);
     m.slow = Math.max(0, m.slow - dt);
-    m.frac += dt * movementSpeed(m);
+    if (m.sprintClock !== undefined) {
+      m.frac += travelDistance(m, dt);
+      m.sprintClock += dt;
+      if (m.sprintClock >= squidPeriod - 1e-9) m.sprintClock = Math.max(0, m.sprintClock - squidPeriod);
+    } else m.frac += dt * movementSpeed(m);
     if (m.frac >= 1) {
       m.frac -= 1;
       m.p = m.next;
@@ -588,9 +645,26 @@ export class Battle {
 
   private hit(t: Tower, m: Enemy, damage: number, pierce: number) {
     if (m.hp <= 0) return;
-    const dealt = Math.min(m.hp, damage * (1 - (monsters[m.kind].armor * (100 - pierce)) / 10000));
-    t.damage += dealt;
-    m.hp -= dealt;
+    let remaining = damage * (1 - (monsters[m.kind].armor * (100 - pierce)) / 10000);
+    // Split a hit at each threshold so a large hit cannot skip a shield.
+    while (remaining > 0 && m.hp > 0) {
+      if (m.shield > 0) {
+        const absorbed = Math.min(m.shield, remaining);
+        m.shield -= absorbed;
+        remaining -= absorbed;
+        t.damage += absorbed;
+        continue;
+      }
+      const threshold = m.kind === 8 ? (shieldThresholds[m.shieldsUsed] ?? 0) * m.max : 0;
+      const dealt = Math.min(remaining, Math.max(0, m.hp - threshold));
+      t.damage += dealt;
+      m.hp -= dealt;
+      remaining -= dealt;
+      if (remaining > 0 && threshold > 0) {
+        m.shieldsUsed++;
+        m.shield = m.max * shieldFraction;
+      }
+    }
     if (m.hp > 0) return;
     const consumer = this.uniqueTower(6);
     const reward = killReward(m.kind, this.wave, !!consumer, this.waveBonus);
@@ -652,7 +726,7 @@ export class Battle {
     let best = -Infinity, nearestExit = Infinity;
     for (const m of this.mobs) {
       if (m.hp <= 0 || (m.x - x) ** 2 + (m.y - y) ** 2 > range ** 2) continue;
-      const value = t.priority === "Strong" ? m.hp : t.priority === "Fast" ? movementSpeed(m) : 0;
+      const value = t.priority === "Strong" ? m.hp + m.shield : t.priority === "Fast" ? movementSpeed(m) : 0;
       const left = m.route[m.p] - m.frac;
       // Don't spend a long reload aiming beyond the exit.
       if (t.kind === 2 && left <= travelDistance(m, flightTime(x, y, m))) continue;
@@ -768,7 +842,7 @@ export class Battle {
       this.shells.length = 0;
       this.running = false;
       this.countdown = 4;
-      if (this.wave === 40) this.end = "won";
+      if (!this.endless && this.wave === 40) this.end = "won";
     }
   }
 }

@@ -1,4 +1,7 @@
-import { Battle, blastRadius, experience, size, stats, threshold, xOf, yOf, type Tower } from "./game";
+import {
+  Battle, blastRadius, burnDuration, experience, shieldFraction, size, sprinting,
+  stats, threshold, xOf, yOf, type Tower,
+} from "./game";
 import { weapons, units, pixels, dimensions, type Sprite } from "./sprites";
 
 const tile = 48;
@@ -98,6 +101,36 @@ function impact(c: CanvasRenderingContext2D, x: number, y: number, life: number,
   const core = radius * 0.36 * (1 - f);
   c.fillRect(x - core, y - core / 3, core * 2, (core * 2) / 3);
   c.fillRect(x - core / 3, y - core, (core * 2) / 3, core * 2);
+  c.restore();
+}
+
+function dragonFire(c: CanvasRenderingContext2D, x: number, y: number, life: number) {
+  const age = burnDuration - life;
+  const strength = Math.min(1, life * 1.6);
+  c.save();
+  c.translate(x, y);
+  c.globalAlpha = strength;
+  const glow = c.createRadialGradient(0, -8, 4, 0, -8, 62);
+  glow.addColorStop(0, "#ccff84dc");
+  glow.addColorStop(0.45, "#29f65c70");
+  glow.addColorStop(1, "#00ff6600");
+  c.fillStyle = glow;
+  c.fillRect(-62, -70, 124, 124);
+  // Snap the flame tongues to the sprite grid. Each tip flickers independently.
+  const frame = Math.floor(age * 20);
+  for (let i = -5; i <= 5; i++) {
+    const height = Math.round((12 - Math.abs(i) * 1.6 + Math.sin(i * 5 + frame) * 3) * strength);
+    for (let j = 0; j < height; j++) {
+      const drift = Math.round(Math.sin(j * 0.5 - frame * 0.6) * j / 6);
+      c.fillStyle = j > height * 0.7 ? "#13ce61" : j > height * 0.3 ? "#78ff36" : "#f1ff9d";
+      c.fillRect((i + drift) * 5 - 2, 17 - j * 5, 5, 5);
+    }
+  }
+  for (let i = 0; i < 13; i++) {
+    const t = (age * 1.6 + i * 0.31) % 1;
+    c.fillStyle = i % 2 ? "#acff43" : "#3effab";
+    c.fillRect(Math.round(Math.sin(i * 7 + t * 3) * (18 + t * 14)), -t * 80, 4, 6);
+  }
   c.restore();
 }
 
@@ -333,15 +366,37 @@ export function painter(canvas: HTMLCanvasElement, b: Battle) {
       c.beginPath();
       c.ellipse(x, y + 15, h * 0.4, 8, 0, 0, Math.PI * 2);
       c.fill();
+      if (sprinting(m)) {
+        const dx = xOf(m.p) - xOf(m.next), dy = yOf(m.p) - yOf(m.next);
+        for (let i = 3; i >= 1; i--) {
+          c.globalAlpha = (4 - i) * 0.15;
+          paint(units[m.kind], x + dx * 14 * i, y + dy * 14 * i, h);
+        }
+        c.globalAlpha = 1;
+      }
       paint(units[m.kind], x, y + hop, h);
       if (m.freeze || m.slow) {
         c.fillStyle = m.freeze ? "#60eaffaa" : "#77ccff55";
         c.fillRect(x - h * 0.45, y - h / 2, h * 0.9, h);
       }
       const top = Math.max(2, y - h / 2 - 9);
+      if (m.shield > 0) {
+        c.strokeStyle = "#78edff";
+        c.fillStyle = "#39caff44";
+        c.lineWidth = 4;
+        c.beginPath();
+        c.arc(x, y, h * 0.61, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        const shieldY = top < 9 ? top + 8 : top - 8;
+        c.fillStyle = "#041e48";
+        c.fillRect(x - h / 2, shieldY, h, 7);
+        c.fillStyle = "#78edff";
+        c.fillRect(x - h / 2 + 1, shieldY + 1, (h - 2) * m.shield / (m.max * shieldFraction), 5);
+      }
       c.fillStyle = "#210b23";
       c.fillRect(x - h / 2, top, h, 7);
-      c.fillStyle = m.kind >= 7 ? "#ff6587" : "#8aff86";
+      c.fillStyle = sprinting(m) ? "#ffe768" : m.kind >= 7 ? "#ff6587" : "#8aff86";
       c.fillRect(x - h / 2 + 1, top + 1, ((h - 2) * m.hp) / m.max, 5);
     }
     for (const shell of b.shells) drawShell(c, shell);
@@ -371,6 +426,8 @@ export function painter(canvas: HTMLCanvasElement, b: Battle) {
         const t = e.life / 0.35;
         c.fillStyle = "#ff74c8";
         c.fillRect(x * t + e.tx * tile * (1 - t), y * t + e.ty * tile * (1 - t), 9, 9);
+      } else if (e.kind === 11) {
+        dragonFire(c, x, y, e.life);
       } else if (e.kind === 10) {
         const top = y - 45 - (1.2 - e.life) * 55;
         c.globalAlpha = Math.min(1, e.life * 3);

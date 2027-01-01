@@ -24,7 +24,11 @@ import {
   maps,
   monsters,
   priorities,
+  shieldFraction,
+  shieldThresholds,
   size,
+  squidBurst,
+  squidPeriod,
   stats,
   threshold,
   wavePlan,
@@ -36,16 +40,22 @@ import {
 import { cup, dimensions, pixels, ship, units, weapons, type Sprite } from "./sprites";
 import { painter } from "./render";
 
-const key = (i: number) => "weirdmal.orc-invasion." + i;
+const key = (i: number, endless: boolean) => "weirdmal.orc-invasion." + i + (endless ? ".endless" : "");
 const number = (value: number) => value.toLocaleString("en-US");
 const damageFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const clock = (s: number) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 const accent = (i: number) => ({ "--accent": maps[i].tint }) as CSSProperties;
 const boardCursors = ["ion-frost", "ion-ember", "ion-void"];
 
-function readBest(i: number) {
+const abilities: Record<number, string> = {
+  7: `Double speed for ${squidBurst}s on spawn and every ${squidPeriod}s after that.`,
+  8: "Gains a shield worth 30% of max HP below 66% and again below 33% health.",
+  9: "Burns two random towers on spawn. No refund. Buildings are safe.",
+};
+
+function readBest(i: number, endless: boolean) {
   try {
-    return Number(localStorage.getItem(key(i))) || 0;
+    return Number(localStorage.getItem(key(i, endless))) || 0;
   } catch {
     return 0;
   }
@@ -118,7 +128,7 @@ function Guide({ close }: { close: () => void }) {
         <Icon name="close" />
       </button>
       <p>
-        Orcs have invaded space! Stop 40 waves from reaching the green exit. The third escape ends your run.
+        Defend the green exit for 40 waves in Classic or keep fighting in Endless. The third escape ends your run.
       </p>
       <h3>Build your defense</h3>
       <p>
@@ -155,14 +165,25 @@ function Guide({ close }: { close: () => void }) {
       <p>
         Select any tower or building to sell it for 60% of its cost, including upgrades. You can rebuild it
         later. Selling BOB keeps its blocks and remaining cooldown. The end-of-run report includes sold
-        towers and counts only HP removed after armor. Tower numbers follow build order.
+        towers and counts damage to health and shields after armor. Tower numbers follow build order.
       </p>
-      <h3>Survive all 40 waves</h3>
+      <h3>Boss abilities</h3>
+      {[7, 8, 9].map((k) => <p key={k}><b>{monsters[k].name}</b> · {abilities[k]}</p>)}
       <p>
         Bosses arrive last on waves 10, 20 and 30. The squid and dragon resist slows and freezes.
         Cannons deal 5% less damage to Squid and Big Giant and 10% less to Dragon.
         Wave 40 sends three groups of Squid, Big Giant and Dragon, two seconds apart.
         All nine bosses have {finalHpMultiplier}× HP and immunity to slows and freezes.
+        Each Dragon attacks separately. You can rebuild on a burned tile. Try Strong targeting on
+        cannons against a single boss and First against trios.
+      </p>
+      <h3>Endless mode</h3>
+      <p>
+        Survive wave 40 to continue with stronger enemies and faster spawns. The boss cycle repeats,
+        adding one extra trio every 40 waves. Each map records your highest cleared wave separately.
+      </p>
+      <h3>Gold and Classic scoring</h3>
+      <p>
         Only kills earn gold. At waves 11 and 21, kill rewards drop by 5 gold each time, or 7 for
         Armored Orcs and Armored Elves. The Consumer bonus applies after these reductions.
       </p>
@@ -177,14 +198,18 @@ function Guide({ close }: { close: () => void }) {
   );
 }
 
-function Menu({ play }: { play: (i: number) => void }) {
+function Menu({ play, endless, setEndless }: {
+  play: (i: number) => void;
+  endless: boolean;
+  setEndless: (value: boolean) => void;
+}) {
   const [scores, setScores] = useState<number[]>([]);
   const [help, setHelp] = useState(false);
   const [full, setFull] = useState(false);
   const [canFull, setCanFull] = useState(false);
   useEffect(() => {
     const sync = () => setFull(Boolean(document.fullscreenElement));
-    const refresh = () => setScores(maps.map((_, i) => readBest(i)));
+    const refresh = () => setScores(maps.map((_, i) => readBest(i, endless)));
     const id = requestAnimationFrame(() => {
       sync();
       refresh();
@@ -197,7 +222,7 @@ function Menu({ play }: { play: (i: number) => void }) {
       document.removeEventListener("fullscreenchange", sync);
       window.removeEventListener("storage", refresh);
     };
-  }, []);
+  }, [endless]);
   return (
     <div className="menu">
       <header>
@@ -237,6 +262,10 @@ function Menu({ play }: { play: (i: number) => void }) {
             <i />
           </div>
         </div>
+        <div className="modes" role="group" aria-label="Game mode">
+          <button aria-pressed={!endless} onClick={() => setEndless(false)}>Classic · 40 waves</button>
+          <button aria-pressed={endless} onClick={() => setEndless(true)}>Endless <span aria-hidden="true">∞</span></button>
+        </div>
         <h2 className="selectMap">Select a map</h2>
         <div className="maps">
           {maps.map((m, i) => (
@@ -251,7 +280,7 @@ function Menu({ play }: { play: (i: number) => void }) {
                 <span className="mapName">{m.name}</span>
                 <span className="record">
                   <Pixel art={cup} width={21} />
-                  High score <b>{number(scores[i] ?? 0)}</b>
+                  {endless ? "Best wave" : "High score"} <b>{number(scores[i] ?? 0)}</b>
                 </span>
               </span>
               <span className="go">
@@ -272,7 +301,8 @@ function Scout({ b, close }: { b: Battle; close: () => void }) {
   const kinds = [...new Set(plan.order)];
   const gold = plan.order.reduce((sum, k) => sum + killReward(k, wave, false), 0);
   const bonus = b.uniqueTower(6) ? Math.min(consumerWaveCap, gold * consumerPercent / 100) : 0;
-  const nextBoss = Math.min(40, (Math.floor(wave / 10) + 1) * 10);
+  const nextBoss = (Math.floor(wave / 10) + 1) * 10;
+  const last = !b.endless && wave === 40;
   return (
     <Modal title="Scout waves" close={close}>
       <button className="square dismiss" aria-label="Close" onClick={close}>
@@ -287,8 +317,8 @@ function Scout({ b, close }: { b: Battle; close: () => void }) {
         >
           <Icon name="arrow" />
         </button>
-        <h3>Wave {wave} / 40</h3>
-        <button className="square" aria-label="Next wave" disabled={wave === 40} onClick={() => setWave(wave + 1)}>
+        <h3>Wave {wave} / {b.endless ? "∞" : 40}</h3>
+        <button className="square" aria-label="Next wave" disabled={last} onClick={() => setWave(wave + 1)}>
           <Icon name="arrow" />
         </button>
       </div>
@@ -296,8 +326,8 @@ function Scout({ b, close }: { b: Battle; close: () => void }) {
         <button disabled={wave === b.nextWave} onClick={() => setWave(b.nextWave)}>
           Current · {b.nextWave}
         </button>
-        <button disabled={wave === 40} onClick={() => setWave(nextBoss)}>
-          {nextBoss === 40 ? "Finale" : "Next boss"} · {nextBoss}
+        <button disabled={last} onClick={() => setWave(nextBoss)}>
+          {!b.endless && nextBoss >= 40 ? "Finale" : "Next boss"} · {last ? 40 : nextBoss}
         </button>
       </div>
       <div className="scout-summary">
@@ -315,6 +345,7 @@ function Scout({ b, close }: { b: Battle; close: () => void }) {
                 <div className="trait">
                   Boss · {m.cannonResistance * 100}% cannon resist
                   {iceImmune(k, wave) && " · Ice immune"}
+                  <div className="ability">{abilities[k]}</div>
                 </div>
               )}
             </div>
@@ -322,7 +353,7 @@ function Scout({ b, close }: { b: Battle; close: () => void }) {
         );
       })}
       <p>
-        {wave === 40 ? "Three groups of three bosses, two seconds apart."
+        {plan.trioWave ? `${plan.bosses.length / 3} trios, two seconds apart. Up to ${plan.bosses.length / 3 * 2} towers can burn.`
           : plan.bosses.length ? "The boss follows the last escort by half a second."
           : kinds.some((k) => monsters[k].armor) ? "Armor reduces damage. Use piercing lasers or cannons."
           : "Cover long stretches of the road to get more shots per tower."}
@@ -479,7 +510,7 @@ function CombatReport({ b }: { b: Battle }) {
                       <div>
                         {item.name} #{t.id}
                         <small>
-                          {position} · {path}{!b.towers.includes(t) && <em> · Sold</em>}
+                          {position} · {path}{!b.towers.includes(t) && <em> · {t.burned ? "Burned" : "Sold"}</em>}
                         </small>
                       </div>
                     </div>
@@ -497,8 +528,8 @@ function CombatReport({ b }: { b: Battle }) {
   );
 }
 
-function Arena({ index, leave }: { index: number; leave: () => void }) {
-  const [b, setBattle] = useState(() => new Battle(index));
+function Arena({ index, endless, leave }: { index: number; endless: boolean; leave: () => void }) {
+  const [b, setBattle] = useState(() => new Battle(index, endless));
   const [kind, pick] = useState(-1);
   const [selected, inspect] = useState<Tower>();
   const [choosing, setChoosing] = useState(false);
@@ -508,7 +539,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   const [help, setHelp] = useState(false);
   const [saved, setSaved] = useState(true);
   const [scouting, setScouting] = useState(false);
-  const [best, setBest] = useState(() => readBest(index));
+  const [best, setBest] = useState(() => readBest(index, endless));
   const [, change] = useReducer((v) => v + 1, 0);
   const surface = useRef<HTMLCanvasElement>(null);
   const inspecting = kind >= 0 && kind < 4 && hover >= 0 && b.towerAt(hover);
@@ -597,6 +628,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
 
   useEffect(() => {
     const draw = painter(surface.current!, b);
+    let lastClear = 0;
     let frame = 0,
       then = performance.now(),
       last = 0,
@@ -609,16 +641,21 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
         acc -= 1 / 60;
       }
       const { hover, kind, selected } = cursor.current;
-      draw(hover, kind, selected);
+      if (selected?.burned) {
+        inspect(undefined);
+        setChoosing(false);
+      }
+      draw(hover, kind, selected?.burned ? undefined : selected);
       if (now - last > 100 || b.end) {
         change();
         last = now;
       }
-      if (b.end === "won") {
-        const value = Math.max(readBest(index), b.score);
+      if (b.end === "won" || (endless && b.cleared > lastClear)) {
+        lastClear = b.cleared;
+        const value = Math.max(readBest(index, endless), endless ? b.cleared : b.score);
         setBest(value);
         try {
-          localStorage.setItem(key(index), String(value));
+          localStorage.setItem(key(index, endless), String(value));
         } catch {
           setSaved(false);
         }
@@ -637,7 +674,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
       cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", hide);
     };
-  }, [b, index]);
+  }, [b, index, endless]);
 
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
@@ -687,7 +724,8 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
   function restart() {
     clear();
     setTab(0);
-    setBattle(new Battle(index));
+    setSaved(true);
+    setBattle(new Battle(index, endless));
   }
   const preview = b.running ? b.plan : wavePlan(b.nextWave);
   const queued = b.running ? preview.order.slice(b.spawned) : preview.order;
@@ -708,7 +746,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
         <h2>{b.map.name}</h2>
         <button className="wave-button" title="Scout waves (W)" aria-haspopup="dialog" onClick={() => scout(true)}>
           <Icon name="scout" />
-          Wave <b>{b.nextWave} / 40</b>
+          Wave <b>{b.nextWave} / {endless ? "∞" : 40}</b>
         </button>
         <span className="money">
           Gold <b>{number(b.gold)}</b>
@@ -839,21 +877,25 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
                 <p>{info}</p>
                 {kind < 4 && <p>Repeat build · Esc or right-click to cancel</p>}
               </>
-            ) : b.nextWave === 40 ? (
+            ) : preview.trioWave ? (
               <>
-                <h3>Final wave · {preview.bosses.length} bosses</h3>
-                <p>{finalHpMultiplier}× HP · Immune to slows and freezes</p>
+                <h3>{endless ? "Boss wave" : "Final wave"} · {preview.bosses.length} bosses</h3>
+                <p>{finalHpMultiplier}× HP · Ice immune · Each Dragon burns 2 towers</p>
                 {lineup.map((k) => {
                   const total = preview.bosses.filter((kind) => kind === k).length;
                   const active = b.running ? b.mobs.filter((m) => m.kind === k) : [];
                   const pending = queued.filter((kind) => kind === k).length;
                   const perBoss = enemyHealth(k, b.nextWave, preview.scale);
-                  const hp = Math.ceil(active.reduce((sum, m) => sum + m.hp, pending * perBoss));
+                  const capacity = k === 8 ? perBoss * (1 + shieldFraction * shieldThresholds.length) : perBoss;
+                  const hp = Math.ceil(active.reduce((sum, m) => {
+                    const reserve = k === 8 ? (shieldThresholds.length - m.shieldsUsed) * m.max * shieldFraction : 0;
+                    return sum + m.hp + m.shield + reserve;
+                  }, pending * capacity));
                   return (
                     <div className="boss" key={k}>
                       <Pixel art={units[k]} width={25} />
                       <span>{monsters[k].name} ×{active.length + pending}</span>
-                      <progress aria-label={monsters[k].name + " total health"} value={hp} max={perBoss * total} />
+                      <progress aria-label={monsters[k].name + " health including shields"} value={hp} max={Math.ceil(capacity * total)} />
                       {number(hp)}
                     </div>
                   );
@@ -879,7 +921,7 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
                   {!b.wave
                     ? "Build beside the road. Stop enemies before they reach the green exit."
                     : preview.bosses.length
-                      ? "Last to arrive · " + monsters[preview.bosses[0]].name
+                      ? monsters[preview.bosses[0]].name + " · " + abilities[preview.bosses[0]]
                       : "Gold per kill · " + (low === high ? low : low + "–" + high)}
                 </p>
               </>
@@ -922,11 +964,14 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
         >
           <div className="summary">
             <h3>
-              {b.map.name} · Wave {b.wave} / 40
+              {b.map.name} · Wave {b.wave} / {endless ? "∞" : 40}
             </h3>
             <p>
               {number(b.kills)} kills · {clock(b.time)} · {number(b.gold)} gold
             </p>
+            {endless && (
+              <p>Endless · {b.cleared} cleared · {saved ? "Best wave " + number(best) : "Browser storage unavailable"}</p>
+            )}
             {won && (
               <>
                 <h2>{number(b.score)} points</h2>
@@ -954,9 +999,12 @@ function Arena({ index, leave }: { index: number; leave: () => void }) {
 
 export default function Game() {
   const [index, play] = useState(-1);
+  const [endless, setEndless] = useState(false);
   return (
     <main className="td">
-      {index < 0 ? <Menu play={play} /> : <Arena index={index} leave={() => play(-1)} />}
+      {index < 0
+        ? <Menu play={play} endless={endless} setEndless={setEndless} />
+        : <Arena index={index} endless={endless} leave={() => play(-1)} />}
     </main>
   );
 }

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   },
   alternates: { canonical: "https://weirdmal.com/" },
   description:
-    "Defend three worlds against 40 waves of space invaders. Build towers, unlock upgrades and repel the orc invasion.",
+    "Defend three worlds in a 40-wave campaign or Endless mode. Build towers, unlock upgrades and fight bosses.",
 };
 
 export default function DefensePage() {

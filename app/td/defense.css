@@ -69,7 +69,7 @@
   display: grid;
   place-items: center;
   position: relative;
-  padding: 80px 24px;
+  padding: 80px 24px clamp(22px, 5svh, 64px);
 }
 .td header {
   position: absolute;
@@ -86,9 +86,6 @@
 .td .menuContent {
   width: min(100%, 1000px, 119svh);
   text-align: center;
-}
-.td .title {
-  display: inline-block;
 }
 .td h1 {
   font: 400 clamp(58px, min(12vw, 15.3svh), 156px) / 0.8 var(--arcade);
@@ -149,8 +146,39 @@
 .td .sub i:last-child {
   transform: scaleX(-1);
 }
+.td .modes {
+  display: inline-flex;
+  margin-top: clamp(14px, 3svh, 32px);
+  padding: 4px;
+  gap: 4px;
+  border: 1px solid #49527a;
+  background: #070a1eee;
+  border-radius: 9px;
+  vertical-align: middle;
+}
+.td .modes button {
+  font: 22px/1 var(--arcade);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  min-height: 36px;
+  border-color: transparent;
+  padding-inline: clamp(9px, 2vw, 22px);
+  color: #cbd4f2;
+  background: transparent;
+}
+.td .modes button[aria-pressed="true"] {
+  color: #091128;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.td .modes button:last-child {
+  --accent: #cfa1ff;
+}
+.td .modes span {
+  font: bold 24px/1 sans-serif;
+}
 .td .selectMap {
-  margin: clamp(22px, 5svh, 62px) 0 clamp(16px, 2.6svh, 30px);
+  margin: clamp(12px, 2.4svh, 32px) 0 clamp(12px, 2svh, 24px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -396,6 +424,9 @@
 }
 .td .trait {
   color: #ff9aaf;
+}
+.td .ability {
+  color: #e3e7fb;
 }
 .td .primary {
   background: var(--accent);
@@ -652,7 +683,7 @@
 }
 .td .boss {
   display: grid;
-  grid-template-columns: 26px 84px minmax(0, 1fr) 58px;
+  grid-template-columns: 26px auto minmax(16px, 1fr) auto;
   align-items: center;
   gap: 6px;
   margin-top: 6px;
@@ -918,9 +949,13 @@
   .td .sub {
     font-size: 19px;
   }
+  .td .modes button {
+    font-size: 19px;
+    gap: 4px;
+  }
   .td .selectMap {
     font-size: 22px;
-    margin: 25px 0 16px;
+    margin: 16px 0 12px;
     gap: 10px;
   }
   .td .selectMap:before,
